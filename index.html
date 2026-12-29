@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>The Base VR</title>
+<title>Hop VR</title>
 <style>
 body{margin:0;background:#000;color:#eee;font:16px sans-serif;overflow:hidden}
 #ui{position:fixed;left:0;right:0;top:0;padding:16px;text-align:center;background:#000b}
@@ -9,7 +9,7 @@ button{font-size:20px;padding:14px 28px;border-radius:8px;border:0;cursor:pointe
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
-<div id="ui"><h2>BE THE MONSTER</h2>
+<div id="ui"><h2>HOP VR</h2>
 <p>Each round you or one of 9 bots is the monster. The longer you go without being picked, the better your chance. Survivors bring 12 gold to the green recycler or last 3 minutes. The monster tags everyone. Push off floor and walls with your hands to move, grip to grab, right stick turns.</p>
 <button id="micBtn">Allow microphone</button> <button id="go">Join game (VR)</button><p id="micMsg"></p><p id="msg"></p></div>
 <script type="module">
@@ -408,7 +408,7 @@ const hands=[0,1].map(i=>{
   const grip=renderer.xr.getControllerGrip(i),ctl=renderer.xr.getController(i);rig.add(grip,ctl);
   const h={side,mesh,grip,pos:new V(),prev:new V(),anchor:null,n:null,squeeze:false,held:null,gp:null,bend:[0,0,0],swing:new V()};
   ctl.addEventListener('connected',e=>{h.gp=e.data.gamepad;h.side=e.data.handedness==='left'?-1:1;
-    scene.remove(h.mesh);h.mesh=hand(h.side);scene.add(h.mesh);});
+    scene.remove(h.mesh);h.mesh=hand(h.side);h.mesh.scale.setScalar(me.size>1?2.6:1.3);scene.add(h.mesh);});
   return h;
 });
 for(const h of hands)h.arm=[limb(.09,.075),limb(.075,.08)];
@@ -417,21 +417,22 @@ function updateArms(a=me,yaw=new THREE.Euler().setFromQuaternion(camera.getWorld
   const head=a.head();
   const turn=v=>v.applyAxisAngle(new V(0,1,0),yaw);
   for(const h of a.hands){
-    const shoulder=turn(new V(h.side*.17,-.24,.08)).add(head);
+    const size=a.size||1,shoulder=turn(new V(h.side*.17,-.24,.08).multiplyScalar(size)).add(head);
     const end=new V(0,0,.035).applyQuaternion(h.mesh.quaternion).add(h.pos);
     const dir=end.clone().sub(shoulder),d=Math.max(dir.length(),.02);dir.normalize();
     // two-bone solve: elbows point out, down and back; arms stretch if the hand is far
-    const k=Math.max(1,d/(UPPER+FORE)),a=UPPER*k,b=FORE*k;
-    const along=THREE.MathUtils.clamp((a*a-b*b+d*d)/(2*d),-a,a);
+    const k=Math.max(size,d/(UPPER+FORE)),a_=UPPER*k,b=FORE*k;
+    h.arm.forEach(g=>g.scale.x=g.scale.y=size);
+    const along=THREE.MathUtils.clamp((a_*a_-b*b+d*d)/(2*d),-a_,a_);
     const pole=turn(new V(h.side,-.7,.5));pole.addScaledVector(dir,-pole.dot(dir)).normalize();
-    const elbow=shoulder.clone().addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(a*a-along*along));
+    const elbow=shoulder.clone().addScaledVector(dir,along).addScaledVector(pole,Math.sqrt(a_*a_-along*along));
     span(h.arm[0],shoulder,elbow);span(h.arm[1],elbow,end);
   }
 }
 const wrist=label(.14,.07);scene.add(wrist);
 const headPos=()=>camera.getWorldPosition(new V());
 function moveBody(a,delta){
-  for(const[drop,r]of[[0,HEAD_R],[BODY_DROP,BODY_R]]){
+  for(const[drop,r]of[[0,HEAD_R],[a.drop||BODY_DROP,BODY_R]]){
     const start=a.head();start.y-=drop;
     const{p,n}=sweep(start,start.clone().add(delta),r);
     if(n){
@@ -452,7 +453,7 @@ function stepBody(a,targets,dt){
     if(h.anchor){
       const away=target.clone().sub(h.anchor);
       const climbing=h.squeeze&&!h.held;
-      if(away.length()>.8||(!climbing&&away.dot(h.n)>.02))h.anchor=null;
+      if(away.length()>.8*(a.size||1)||(!climbing&&away.dot(h.n)>.02))h.anchor=null;
       else if(!climbing){
         // friction: a hard push grips, a shallow one slides along the surface
         const depth=Math.max(0,-away.dot(h.n)),side=away.clone().addScaledVector(h.n,-away.dot(h.n));
@@ -506,8 +507,8 @@ function updatePlayer(dt){
   const targets=hands.map(h=>{
     h.squeeze=!!h.gp?.buttons[1]?.pressed;
     // short arms feel bad in VR, so reach is stretched a little
-    const shoulder=head.clone();shoulder.y-=.2;
-    return h.grip.getWorldPosition(new V()).sub(shoulder).multiplyScalar(1.4).add(shoulder);
+    const shoulder=head.clone();shoulder.y-=.2*(me.size||1);
+    return h.grip.getWorldPosition(new V()).sub(shoulder).multiplyScalar(me.size>1?1.7:1.4).add(shoulder);
   });
   stepBody(me,targets,dt);
   for(const h of hands){h.mesh.position.copy(h.pos);h.grip.getWorldQuaternion(h.mesh.quaternion);
@@ -634,11 +635,17 @@ function updateMonster(dt,t){
 /* ---------- bots ---------- */
 // a bot only decides where its hands go; stepBody moves it exactly the way it moves you
 const botShape=playerModel(false),HOME=[[-4,-1],[-2,-.6],[0,-1],[2,-.6],[4,-1],[-3,1.5],[0,1.6],[3,1.5],[-4.8,2.3]];
+// split the toy's body into a top and bottom half so it can come apart
+{const whole=botShape.children[0],g=whole.geometry,p=g.attributes.position,ix=g.index.array;
+  const half=top=>{const keep=[];for(let i=0;i<ix.length;i+=3)if(((p.getY(ix[i])+p.getY(ix[i+1])+p.getY(ix[i+2]))/3>=.66)===top)keep.push(ix[i],ix[i+1],ix[i+2]);
+    const c=g.clone();c.setIndex(keep);const m=new THREE.Mesh(c,whole.material);
+    const stuffing=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),new THREE.MeshLambertMaterial({color:0xf3efe0}));stuffing.scale.y=.25;stuffing.position.set(0,.66,.02);m.add(stuffing);return m;};
+  const head=botShape.children[1];botShape.remove(whole,head);botShape.add(half(true),head,half(false));}
 const protoHand=[hand(-1),hand(1)],protoArm=[limb(.09,.075),limb(.075,.08)];protoArm.forEach(a=>scene.remove(a));
 const bots=HOME.map((home,i)=>{
   const body=new THREE.Group(),mesh=botShape.clone();mesh.position.y=-1.02;body.add(mesh);scene.add(body);
   const b=Object.assign(newBody(),{home,body,pos:new V(),dead:0,yaw:Math.PI,phase:i*.3,route:[],think:0,stuck:0,tries:0,chasing:0,mark:new V(),
-    headMesh:mesh.children[1],since:0,head(){return this.pos.clone();},shift(d){this.pos.add(d);}});
+    upper:mesh.children[0],headMesh:mesh.children[1],lower:mesh.children[2],gone:{},grabbed:null,since:0,head(){return this.pos.clone();},shift(d){this.pos.add(d);}});
   b.hands=[-1,1].map(side=>{const m=protoHand[side<0?0:1].clone();scene.add(m);return{side,mesh:m,pos:new V(),prev:new V(),anchor:null,n:null,squeeze:false,held:null,swing:new V(),bend:[0,0,0]};});
   for(const h of b.hands)h.arm=protoArm.map(a=>{const c=a.clone();scene.add(c);return c;});
   spawnBot(b);return b;
@@ -649,6 +656,7 @@ function seen(p){
   return(order.find(([,i])=>sees(a,new V(nodes[i].x,1,nodes[i].z)))||order[0])[1];
 }
 function spawnBot(b){
+  b.grabbed=null;b.gone={};b.upper.visible=b.lower.visible=b.headMesh.visible=true;
   b.body.visible=true;b.body.rotation.z=0;b.pos.set(b.home[0],.75,b.home[1]);b.vel.set(0,0,0);b.carry.set(0,0,0);b.history.length=0;b.dead=0;b.route=[];b.stuck=0;b.tries=0;b.chasing=0;b.mark.copy(b.pos);b.goal=b.skip=null;
   b.out=false;
   for(const h of b.hands){h.held=null;h.anchor=null;h.squeeze=false;h.pos.copy(b.pos).add(new V(h.side*.35,-.5,0));h.prev.copy(h.pos);h.mesh.visible=h.arm[0].visible=h.arm[1].visible=true;}
@@ -658,7 +666,7 @@ function kill(b){
   for(const h of b.hands){if(h.held){h.held.held=null;h.held=null;}h.anchor=null;h.squeeze=false;h.mesh.visible=h.arm[0].visible=h.arm[1].visible=false;}
 }
 function updateBot(b,dt){
-  if(b===game.beast)return;
+  if(b===game.beast||b.grabbed)return;
   if(b.dead){ // falls over and is out until the next round
     if(b.dead>0){b.body.rotation.z=Math.min(1.5,b.body.rotation.z+dt*5);b.body.position.y=Math.max(.2,b.body.position.y-dt*2);
       b.dead-=dt;if(b.dead<=0){b.body.visible=false;b.dead=-1;}}
@@ -731,11 +739,90 @@ for(const m of[myBody,myBeast]){m.visible=false;m.head.rotation.order='YXZ';scen
 const reflect=mirror.onBeforeRender,FLIP=new THREE.Quaternion().setFromAxisAngle(new V(0,1,0),Math.PI);
 mirror.onBeforeRender=(...args)=>{
   const head=headPos(),f=camera.getWorldDirection(new V()),beast=game.beast===me,m=beast?myBeast:myBody;
-  m.position.set(head.x,head.y-(beast?1.2:1.02),head.z);m.rotation.y=Math.atan2(f.x,f.z);
+  myBeast.scale.setScalar(.95);
+  m.position.set(head.x,head.y-(beast?1.9:1.02),head.z);m.rotation.y=Math.atan2(f.x,f.z);
   // head = where the camera looks, relative to the body (models face +z, cameras -z)
   m.head.quaternion.copy(m.quaternion).invert().multiply(camera.getWorldQuaternion(new THREE.Quaternion())).multiply(FLIP);
   m.updateMatrixWorld(true);m.visible=true;reflect.apply(mirror,args);m.visible=false;
 };
+
+/* ---------- grab and pull apart (plush toys: stuffing, no blood) ---------- */
+const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xf6f2e4});
+let pieces=[],puffs=[],threads=[];
+function puff(at,n=25){for(let i=0;i<n;i++){const m=new THREE.Mesh(puffGeo,puffMat);m.position.copy(at);scene.add(m);
+  puffs.push({m,v:new V(rnd(-1.5,1.5),rnd(.2,2.5),rnd(-1.5,1.5)),life:rnd(.6,1.6)});}}
+function clearFluff(){for(const o of[...pieces.map(q=>q.g),...puffs.map(q=>q.m),...threads.flatMap(t=>t.lines)])scene.remove(o);pieces=[];puffs=[];threads=[];
+  for(const h of hands){h.bot=null;h.piece=null;if(h.held==='toy')h.held=null;}}
+// where each part can be taken hold of, relative to the toy's head
+const SPOTS={head:[0,.05,0],armL:[-.25,-.32,0],armR:[.25,-.32,0],half:[0,-.55,0]};
+const spot=(b,k)=>new V(...SPOTS[k]).applyAxisAngle(new V(0,1,0),b.yaw).add(b.pos);
+function detach(b,part,h){
+  const g=new THREE.Group();g.position.copy(spot(b,part));scene.add(g);
+  b.body.updateMatrixWorld(true);
+  const take=o=>{o.updateMatrixWorld(true);const c=o.clone();o.matrixWorld.decompose(c.position,c.quaternion,c.scale);g.attach(c);o.visible=false;};
+  if(part==='head')take(b.headMesh);
+  else if(part==='half')take(b.lower);
+  else{const bh=b.hands[part==='armL'?1:0];for(const o of[...bh.arm,bh.mesh])take(o);} // the toy's left is on screen-right
+  b.gone[part]=true;
+  const piece={g,v:new V(),held:h};pieces.push(piece);h.piece=piece;h.held='toy';
+  const lines=Array.from({length:9},()=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),puffMat);scene.add(m);return m;});
+  threads.push({b,part,piece,lines,jitter:lines.map(()=>new V(rnd(-.09,.09),rnd(-.06,.06),rnd(-.09,.09)))});
+  puff(g.position);beep(180,.2,.3,'triangle');
+}
+function updateGrab(dt){
+  const ready=game.time<ROUND-HEAD_START;
+  for(const h of hands){
+    if(!h.squeeze){
+      if(h.bot){h.bot.grabbed=null;h.bot=null;}
+      if(h.piece){h.piece.v.copy(h.swing).clampLength(0,7);h.piece.held=null;h.piece=null;}
+      if(h.held==='toy')h.held=null;h.tried=false;continue;
+    }
+    if(h.held||h.tried||!ready)continue;
+    // the other hand is already holding a toy: take hold of a part and pull
+    const other=hands.find(o=>o!==h&&o.bot);
+    if(other){
+      const b=other.bot,part=Object.keys(SPOTS).filter(k=>!b.gone[k]).sort((x,y)=>spot(b,x).distanceTo(h.pos)-spot(b,y).distanceTo(h.pos))[0];
+      if(part&&spot(b,part).distanceTo(h.pos)<.6){h.tried=true;h.pull={b,part,from:h.pos.distanceTo(other.pos)};h.held='toy';}
+      continue;
+    }
+    const b=bots.find(b=>b!==game.beast&&!b.grabbed&&b.body.visible&&(h.pos.distanceTo(b.pos)<.65||h.pos.distanceTo(spot(b,'half'))<.6));
+    if(b){h.bot=b;b.grabbed=h;h.held='toy';h.anchor=null;b.dead=b.dead||1;b.out=true;dropGold(b);beep(500,.15,.25,'sine');}
+  }
+  // a part comes off once your hands have moved far enough apart
+  for(const h of hands)if(h.pull){
+    const other=hands.find(o=>o!==h&&o.bot===h.pull.b);
+    if(!h.squeeze||!other){h.pull=null;if(h.held==='toy'&&!h.piece)h.held=null;}
+    else if(h.pos.distanceTo(other.pos)>h.pull.from+.25){const{b,part}=h.pull;h.pull=null;detach(b,part,h);}
+  }
+  for(const b of bots){
+    if(!b.grabbed)continue;
+    b.pos.copy(b.grabbed.pos).y+=.25;b.body.position.copy(b.pos);b.body.rotation.z=0;
+    b.headMesh.rotation.y=Math.sin(clock.elapsedTime*14)*.5; // shakes its head while held
+    b.hands.forEach((bh,i)=>{if(b.gone[i?'armL':'armR'])return;bh.pos.copy(b.pos).add(new V(bh.side*.35,-.7,0).applyAxisAngle(new V(0,1,0),b.yaw));bh.mesh.position.copy(bh.pos);});
+    updateArms(b,b.yaw);
+    for(const k in b.gone)if(k!=='head')b.hands.forEach((bh,i)=>{if(k===(i?'armL':'armR'))for(const o of[...bh.arm,bh.mesh])o.visible=false;});
+  }
+}
+function updateFluff(dt){
+  for(const q of pieces){
+    if(q.held)q.g.position.copy(q.held.pos);
+    else if(q.g.position.y>.15){q.v.y-=9.8*dt;const{p,n}=sweep(q.g.position,q.g.position.clone().addScaledVector(q.v,dt),.12);q.g.position.copy(p);if(n)q.v.multiplyScalar(.3);}
+  }
+  // the "cheese pull": sagging strands of stuffing that thin out and snap
+  threads=threads.filter(t=>{
+    const a=spot(t.b,t.part),c=t.piece.g.position;if(t.part==='head')a.y-=.3; // strands start at the neck
+    const d=a.distanceTo(c);
+    if(d>1.3){t.lines.forEach(m=>scene.remove(m));puff(a.lerp(c,.5),12);return false;}
+    t.lines.forEach((m,i)=>{
+      const j=Math.floor(i/3),u=i%3,off=t.jitter[j*3],at=v=>a.clone().lerp(c,v).addScaledVector(off,1-Math.abs(v*2-1)*.5).add(new V(0,-Math.sin(v*Math.PI)*.12,0));
+      const x=at(u/3),y=at((u+1)/3),thick=Math.max(.004,.035*(1-d/1.3))*(u===1?.6:1);
+      m.position.copy(x).add(y).multiplyScalar(.5);m.lookAt(y);m.scale.set(thick,thick,x.distanceTo(y));});
+    return true;
+  });
+  puffs=puffs.filter(q=>{q.life-=dt;q.v.y-=4*dt;q.v.multiplyScalar(1-dt*1.5);q.m.position.addScaledVector(q.v,dt);
+    if(q.m.position.y<.03){q.m.position.y=.03;q.v.set(0,0,0);}
+    if(q.life>0)return true;scene.remove(q.m);return false;});
+}
 
 /* ---------- rounds ---------- */
 const ROUND=180,QUOTA=12,HEAD_START=8;
@@ -762,18 +849,19 @@ function movePlayer(x,z){
 }
 function dropGold(a){for(const g of gold)if(g.held&&a.hands.includes(g.held)){g.held.held=null;g.held=null;}}
 function startRound(force){
+  clearFluff();
   game.started=true;game.over=0;game.time=ROUND;score=0;caughtTime=0;scare.visible=false;
   game.beast=null;me.out=false;for(const a of everyone)dropGold(a);
   bots.forEach(spawnBot);gold.forEach(g=>g.held=null);gold.forEach(respawn);
   game.beast=force??pickBeast();
   const mine=game.beast===me;
-  me.boost=mine?1.25:1;for(const h of hands)h.mesh.scale.setScalar(mine?2:1.3);
+  me.boost=mine?1.25:1;me.size=mine?1.7:1;me.drop=mine?1.6:0;rig.scale.setScalar(me.size);for(const h of hands)h.mesh.scale.setScalar(mine?2.6:1.3);
   if(mine){movePlayer(0,-45);monster.visible=false;}
   else{
     movePlayer(0,0);monster.visible=true;place();M.grace=HEAD_START;
     const b=game.beast;b.body.visible=false;for(const h of b.hands)h.mesh.visible=h.arm[0].visible=h.arm[1].visible=false;
   }
-  announce(mine?'YOU ARE THE':'SURVIVE!',mine?'MONSTER':'A bot is the monster',mine?'Tag everyone':`Bank ${QUOTA} gold`);
+  announce(mine?'YOU ARE THE':'SURVIVE!',mine?'MONSTER':'A bot is the monster',mine?'Grab with grip':`Bank ${QUOTA} gold`);
   drawBoards();
 }
 function endRound(result){game.over=7;game.result=result;announce(result,'Next round soon');drawBoards();}
@@ -794,13 +882,8 @@ function updateGame(dt){
   if(bannerTime>0){bannerTime-=dt;banner.visible=bannerTime>0;}
   if(game.over){game.over-=dt;if(game.over<=0)startRound();return;}
   game.time-=dt;
-  if(game.beast===me&&game.time<ROUND-HEAD_START){
-    const head=headPos();
-    for(const a of survivors()){const p=a.head();
-      const touch=Math.hypot(p.x-head.x,p.z-head.z)<1.1&&Math.abs(p.y-head.y)<1.5||hands.some(h=>h.pos.distanceTo(p)<.55);
-      if(p.z<-2&&touch)tag(a);
-    }
-  }
+  if(game.beast===me)updateGrab(dt);
+  updateFluff(dt);
   if(!survivors().length)endRound('MONSTER WINS');
   else if(score>=QUOTA||game.time<=0)endRound('SURVIVORS WIN');
   else if((game.tick-=dt)<=0){game.tick=.5;drawBoards();}
@@ -849,5 +932,5 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
   navigator.xr.offerSession?.('immersive-vr',OPTS).then(start).catch(()=>{});
 }).catch(fail);
 addEventListener('resize',()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}});
-window.dbg={game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
+window.dbg={updateGrab,get pieces(){return pieces},get threads(){return threads},game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
 </script></body></html>
