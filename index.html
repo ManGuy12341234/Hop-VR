@@ -13,7 +13,7 @@ input{font-size:20px;padding:12px;width:6em;text-transform:uppercase;border-radi
 </head><body>
 <div id="ui"><h2>HOP VR</h2>
 <p>Each round someone is the monster. Everyone else just has to survive 3 minutes. If you die you wait in the lobby for the next game. Push off the floor and walls to move, grip to grab, hug something with both grips to climb it, right stick turns. Monster: punch someone 3 times, or grab them, grab a part with your other hand and pull. Hold the left thumbstick down to be the monster.</p>
-<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button> <button id="camBtn" disabled>Play on PC with my hands (webcam)</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><label><input id="potato" type="checkbox" style="width:auto"> Potato mode (less lag; reloads the page)</label></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: V mutes your mic, WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
+<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button> <button id="camBtn" disabled>Play on PC with my hands (webcam)</button><p id="load">Loading the game...</p><p id="ver" style="opacity:.6;font-size:14px"></p><p id="micMsg"></p><p><label><input id="potato" type="checkbox" style="width:auto"> Potato mode (less lag; reloads the page)</label></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: V mutes your mic, WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
 <script>
 addEventListener('error',e=>{const l=document.getElementById('load');if(l){l.hidden=false;l.textContent='Something went wrong: '+(e.message||'a file did not download ('+(e.target.src||'check your internet')+')');}},true);
 </script>
@@ -22,7 +22,10 @@ import * as THREE from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 const V=THREE.Vector3, rnd=(a,b)=>a+Math.random()*(b-a);
 let POTATO=false;try{POTATO=localStorage.getItem('hopvr-potato')==='1';}catch(e){}
+// a standalone headset has a phone-sized graphics chip: same game, lighter models and fewer lights
+const HEADSET=/OculusBrowser|Quest|Pico/i.test(navigator.userAgent);
 const renderer=new THREE.WebGLRenderer({antialias:!POTATO});
+if(HEADSET)renderer.xr.setFoveation(1);
 if(POTATO){renderer.setPixelRatio(.6);renderer.xr.setFramebufferScaleFactor(.6);renderer.xr.setFoveation(1);}
 renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local-floor');
@@ -266,7 +269,7 @@ function fur(m){
 const skin=fur(new THREE.MeshLambertMaterial({vertexColors:true}));
 // smooth skin: blend the shapes into one distance field, then mesh its surface ("surface nets")
 function sculpt(shapes,voxel,cubes){
-  const res=cubes||voxel*(POTATO?.62:.45),blend=voxel*.6,solid=shapes.filter(h=>!h.paint),paints=shapes.filter(h=>h.paint);
+  const res=cubes||voxel*(HEADSET?1.1:POTATO?.62:.45),blend=voxel*.6,solid=shapes.filter(h=>!h.paint),paints=shapes.filter(h=>h.paint);
   const dist=(h,x,y,z)=>{
     if(h.sdf)return h.sdf(x,y,z);
     const ax=h.b.x-h.a.x,ay=h.b.y-h.a.y,az=h.b.z-h.a.z,len=ax*ax+ay*ay+az*az;
@@ -882,7 +885,7 @@ function guestRip(dt){ // friends who joined see the same thing, timed by the co
 // lights: a slow breathe, some bad bulbs that stutter, and the lights near the monster dim and turn red
 const monsterGlow=new THREE.PointLight(0xff2a14,0,9,1.6);if(!POTATO)scene.add(monsterGlow);
 // The number of lights must never change while playing: every change makes the headset rebuild all its shaders, which freezes it.
-const lampPool=Array.from({length:POTATO?0:4},()=>{const l=new THREE.PointLight(0xffffff,0,18,1.3);scene.add(l);return l;}),RED_LAMP=new THREE.Color(0xff3020);
+const lampPool=Array.from({length:POTATO?0:HEADSET?2:4},()=>{const l=new THREE.PointLight(0xffffff,0,18,1.3);scene.add(l);return l;}),RED_LAMP=new THREE.Color(0xff3020);
 function updateLights(dt,t){
   const beast=beastPos?.();
   for(const L of lamps){
@@ -997,7 +1000,31 @@ function spawnBot(b){
   drawActor(b);
 }
 // show a character with whatever parts it still has
+// far away on a headset: the hand is one piece and the face details are left out, which saves about 17 draws per bunny
+const mitts=new Map();
+function mitt(palm){
+  if(!mitts.has(palm.geometry)){
+    const parts=[];palm.updateMatrixWorld(true);const inv=palm.matrixWorld.clone().invert();
+    palm.traverse(m=>{if(m.isMesh)parts.push([m.geometry,inv.clone().multiply(m.matrixWorld)]);});
+    const out=new THREE.BufferGeometry(),idx=[];let base=0;
+    for(const[g,mx]of parts){for(const i of g.index.array)idx.push(i+base);base+=g.attributes.position.count;}
+    for(const name in palm.geometry.attributes){
+      const size=palm.geometry.attributes[name].itemSize,data=[];
+      for(const[g,mx]of parts){const at=g.attributes[name].clone();if(name==='position')at.applyMatrix4(mx);else if(name==='normal')at.transformDirection(mx);for(let i=0;i<at.count*size;i++)data.push(at.array[i]);}
+      out.setAttribute(name,new THREE.Float32BufferAttribute(data,size));
+    }
+    out.setIndex(idx);mitts.set(palm.geometry,out);
+  }
+  return mitts.get(palm.geometry);
+}
+for(const m of protoHand)mitt(m);
+function simplify(a){
+  const far=a.pos.distanceTo(headPos())>4.5;if(a.far===far)return;a.far=far;
+  for(const f of a.headMesh.children)f.visible=!far;
+  for(const h of a.hands){const near=h.nearGeo||(h.nearGeo=h.mesh.geometry);h.mesh.geometry=far?mitt({geometry:near}):near;for(const f of h.mesh.children)f.visible=!far;}
+}
 function drawActor(a){
+  if(HEADSET&&a!==me)simplify(a);
   const shown=(!a.dead||inLobby(a))&&a!==game?.beast;
   a.body.visible=shown;a.upper.visible=true;a.headMesh.visible=!a.gone.head;a.lower.visible=!a.gone.half;
   a.body.position.copy(a.pos);a.body.rotation.y=a.yaw;
@@ -1366,15 +1393,35 @@ grounded(myBeast);
 for(const m of[myBody,myBeast,myCloak]){m.visible=false;m.head.rotation.order='YXZ';scene.add(m);}
 let warming=false;
 const reflect=mirror.onBeforeRender,FLIP=new THREE.Quaternion().setFromAxisAngle(new V(0,1,0),Math.PI);
-mirror.onBeforeRender=(...args)=>{
-  if(!warming&&headPos().z<12)return; // it can only be seen from the lobby
-  if(typeof hurtView!=='undefined')hurtView.visible=false; // the tint is for your eyes, not the reflection
+const drawReflection=(draw,...args)=>{
+  const hurtOn=hurtView.visible;
+  hurtView.visible=false; // the tint is for your eyes, not the reflection
   const head=headPos(),f=camera.getWorldDirection(new V()),beast=game.beast===me,cl=isCloak(me),m=cl?myCloak:beast?myBeast:myBody;
   myBeast.scale.setScalar(.95);
   m.position.set(head.x,head.y-(cl?CLOAK_HEAD:beast?1.9:1.02),head.z);m.rotation.y=Math.atan2(f.x,f.z);
   // head = where the camera looks, relative to the body (models face +z, cameras -z)
   m.head.quaternion.copy(m.quaternion).invert().multiply(camera.getWorldQuaternion(new THREE.Quaternion())).multiply(FLIP);
-  m.updateMatrixWorld(true);m.visible=true;reflect.apply(mirror,args);m.visible=false;
+  m.updateMatrixWorld(true);m.visible=true;draw(...args);m.visible=false;hurtView.visible=hurtOn;
+};
+// In a headset, stopping halfway through the picture to draw a reflection is very slow. So each eye gets its own reflection, made beforehand.
+const eyeMirrors=[0,1].map(()=>{const m=new Reflector(mirror.geometry,{textureWidth:640,textureHeight:528,multisample:0,color:0xbbbbbb});
+  m.position.copy(mirror.position);m.rotation.copy(mirror.rotation);m.updateMatrixWorld(true);return m;});
+const mirrorSeen=()=>{const h=headPos();return h.z>12&&h.x<8.5&&camera.getWorldDirection(new V()).dot(mirror.position.clone().sub(h).normalize())>.2;};
+function reflectEyes(){
+  if(POTATO||!renderer.xr.isPresenting||!mirrorSeen())return;
+  const eyes=renderer.xr.getCamera().cameras;mirror.visible=false;
+  eyeMirrors.forEach((m,i)=>{if(eyes[i])drawReflection((...a)=>m.onBeforeRender(...a),renderer,scene,eyes[i]);});
+  mirror.visible=true;
+}
+const flatTex=mirror.material.uniforms.tDiffuse.value,flatMat=mirror.material.uniforms.textureMatrix.value;
+mirror.onBeforeRender=(r,sc,cam)=>{
+  const u=mirror.material.uniforms;
+  if(renderer.xr.isPresenting){
+    const i=Math.max(0,renderer.xr.getCamera().cameras.indexOf(cam)),e=eyeMirrors[i].material.uniforms;
+    u.tDiffuse.value=e.tDiffuse.value;u.textureMatrix.value=e.textureMatrix.value;return;
+  }
+  u.tDiffuse.value=flatTex;u.textureMatrix.value=flatMat;
+  if(warming||headPos().z>12)drawReflection((...a)=>reflect.apply(mirror,a),r,sc,cam); // it can only be seen from the lobby
 };
 
 /* ---------- grab and pull apart (plush toys: stuffing, no blood) ---------- */
@@ -2166,8 +2213,8 @@ function warmUp(){
   renderer.render(scene,camera);
   warming=false;puffCloud.count=n;for(const o of hidden)o.visible=false;for(const o of loose)o.frustumCulled=true;for(const o of extra)scene.remove(o);
 }
-let warmed='';
-renderer.setAnimationLoop(()=>{
+let warmed=false;
+function frame(){
   const dt=Math.min(clock.getDelta(),1/30)||1/72,t=clock.elapsedTime;
   scene.updateMatrixWorld();
   if(mic){mic.getFloatTimeDomainData(micData);
@@ -2188,10 +2235,26 @@ renderer.setAnimationLoop(()=>{
     updateGame(dt);
   }
   drawPeers();drawMe();drawHurt();dress();updateComputer();updateLights(dt,t);
-  const view=renderer.xr.isPresenting?'vr':'flat';if(warmed!==view){warmed=view;warmUp();}
+  if(!warmed&&!renderer.xr.isPresenting){warmed=true;warmUp();}
+  reflectEyes();
   renderer.render(scene,camera);
+}
+// An error inside a VR frame would stop the picture for good. Skip that frame instead, and show what went wrong.
+let lastError='';
+renderer.setAnimationLoop(()=>{
+  try{frame();}catch(e){
+    if(lastError!==e.message){lastError=e.message;console.error(e);try{announce('GAME ERROR',...(e.message.match(/.{1,24}/g)||[]).slice(0,2));}catch(_){}}
+    try{renderer.render(scene,camera);}catch(_){}
+  }
 });
 
+// GitHub Pages and the headset's browser both keep old copies: look for a newer one on every visit
+const VERSION='2026-12-29 b';
+document.getElementById('ver').textContent='Version '+VERSION;
+if(location.protocol==='https:')fetch(location.href,{cache:'reload'}).then(r=>r.ok?r.text():'').then(t=>{
+  const v=t.match(/const VERSION='([^']+)'/)?.[1];
+  if(v&&v!==VERSION&&!renderer.xr.isPresenting&&!pc&&sessionStorage.getItem('hopvr-fresh')!==v){sessionStorage.setItem('hopvr-fresh',v);location.reload();}
+}).catch(()=>{});
 const go=document.getElementById('go'),msg=document.getElementById('msg');
 const OPTS={optionalFeatures:['local-floor','hand-tracking']},ui=document.getElementById('ui');
 async function start(s){
