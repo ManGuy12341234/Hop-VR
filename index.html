@@ -13,7 +13,7 @@ input{font-size:20px;padding:12px;width:6em;text-transform:uppercase;border-radi
 </head><body>
 <div id="ui"><h2>HOP VR</h2>
 <p>Each round someone is the monster. Everyone else just has to survive 3 minutes. If you die you wait in the lobby for the next game. Push off the floor and walls to move, grip to grab, hug something with both grips to climb it, right stick turns. Monster: punch someone 3 times, or grab them, grab a part with your other hand and pull. Hold the left thumbstick down to be the monster.</p>
-<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><label><input id="potato" type="checkbox" style="width:auto"> Potato mode (less lag; reloads the page)</label></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: V mutes your mic, WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
+<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button> <button id="camBtn" disabled>Play on PC with my hands (webcam)</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><label><input id="potato" type="checkbox" style="width:auto"> Potato mode (less lag; reloads the page)</label></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: V mutes your mic, WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
 <script>
 addEventListener('error',e=>{const l=document.getElementById('load');if(l){l.hidden=false;l.textContent='Something went wrong: '+(e.message||'a file did not download ('+(e.target.src||'check your internet')+')');}},true);
 </script>
@@ -617,7 +617,7 @@ function updateMonster(dt,t){
 /* ---------- bots ---------- */
 // a bot only decides where its hands go; stepBody moves it exactly the way it moves you
 const botShape=playerModel(false),HOME=[[-4,-1],[-2,-.6],[0,-1],[2,-.6],[4,-1],[-3,1.5],[0,1.6],[3,1.5],[-4.8,2.3]];
-const stuffMat=new THREE.MeshLambertMaterial({color:0xe00000});
+const stuffMat=new THREE.MeshLambertMaterial({color:0xf3efe0});
 // split the toy's body into a top and bottom half so it can come apart
 {const whole=botShape.children[0],g=whole.geometry,p=g.attributes.position,ix=g.index.array;
   const half=top=>{const keep=[];for(let i=0;i<ix.length;i+=3)if(((p.getY(ix[i])+p.getY(ix[i+1])+p.getY(ix[i+2]))/3>=.66)===top)keep.push(ix[i],ix[i+1],ix[i+2]);
@@ -723,7 +723,7 @@ function updateBot(b,dt){
   stepBody(b,targets,dt);
   // barely moved while trying to: hop and plan again
   b.stuck+=dt;
-  if(resting){b.stuck=0;b.mark.copy(b.pos);}
+  if(resting||b.gone.arm0&&b.gone.arm1){b.stuck=0;b.mark.copy(b.pos);}
   if(b.stuck>2){
     if(flat(b.pos,b.mark)<.8){b.route=[];b.goal=null;b.think=0;b.vel.x+=rnd(-2,2);b.vel.z+=rnd(-2,2);b.vel.y=3;b.tries++;}else b.tries=0;
     b.mark.copy(b.pos);b.stuck=0;
@@ -738,8 +738,8 @@ function updateBot(b,dt){
 
 /* ---------- mirror ---------- */
 const mirror=new Reflector(new THREE.PlaneGeometry(3.4,2.8),{textureWidth:1024,textureHeight:1024,color:0xbbbbbb});
-mirror.position.set(-2.5,1.45,3.77);mirror.rotation.y=Math.PI;if(!POTATO)scene.add(mirror);
-for(const[x,y,w,h]of[[0,1.45,3.6,.1],[0,-1.45,3.6,.1],[1.75,0,.1,2.8],[-1.75,0,.1,2.8]])box(-2.5+x,1.45+y,3.76,w,h,.08,TRIM,false);
+mirror.position.set(0,1.45,26.57);mirror.rotation.y=Math.PI;if(!POTATO)scene.add(mirror);
+for(const[x,y,w,h]of[[0,1.45,3.6,.1],[0,-1.45,3.6,.1],[1.75,0,.1,2.8],[-1.75,0,.1,2.8]])box(x,1.45+y,26.58,w,h,.08,TRIM,false);
 // your own body: only drawn in the reflection, so it never blocks your view
 const myBody=botShape.clone(),myBeast=monsterModel();
 myBody.head=myBody.children[1];myBeast.arms.forEach(a=>a.visible=false);myBeast.scale.setScalar(.6);
@@ -752,6 +752,13 @@ function moveMouth(dt){
   myBody.getObjectByName('mouth').scale.y=.017+.04*talk;
   jaw.scale.y=.001+.085*talk;jaw.position.y=-.1-.02*talk;
 }
+// the monster's body normally hangs on its claws; a player's monster has separate hands, so stretch the body down
+function grounded(beast){
+  const body=beast.children[0];body.geometry.computeBoundingBox();
+  const{min,max}=body.geometry.boundingBox,k=(max.y-.08)/(max.y-min.y);
+  body.scale.y=k;body.position.y=max.y*(1-k);return beast;
+}
+grounded(myBeast);
 for(const m of[myBody,myBeast]){m.visible=false;m.head.rotation.order='YXZ';scene.add(m);}
 const reflect=mirror.onBeforeRender,FLIP=new THREE.Quaternion().setFromAxisAngle(new V(0,1,0),Math.PI);
 mirror.onBeforeRender=(...args)=>{
@@ -765,7 +772,7 @@ mirror.onBeforeRender=(...args)=>{
 };
 
 /* ---------- grab and pull apart (plush toys: stuffing, no blood) ---------- */
-const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xe00000});
+const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xf6f2e4});
 let pieces=[],puffs=[],pieceId=0;
 function puff(at,n=25){for(let i=0;i<(POTATO?n>>2:n);i++){const m=new THREE.Mesh(puffGeo,puffMat);m.position.copy(at);scene.add(m);
   puffs.push({m,v:new V(rnd(-1.5,1.5),rnd(.2,2.5),rnd(-1.5,1.5)),life:rnd(.6,1.6)});}}
@@ -870,7 +877,7 @@ function detach(a,part){
   a.gone[part]=true;
   const q=addPiece(part==='half'?'lower':part.startsWith('arm')?'arm':part,a,side,at);
   puff(at);beep(180,.2,.3,'triangle');
-  { // ripping anything off is the end of them; the rest becomes a loose body
+  if(part==='head'||part==='half'){ // that is the end of them; arms alone just come off
     const holder=a.grabbed===jaws?null:a.grabbed,body=addPiece('corpse',a,1,new V(a.pos.x,a.pos.y-.3,a.pos.z));
     if(holder){holder.hold=null;holder.piece=body;holder.held='toy';body.held=holder;}
     kill(a);
@@ -891,6 +898,7 @@ const players=()=>everyone.filter(a=>!bots.includes(a));
 // only the code maker (or a solo player) runs this
 function updateToys(dt){
   const ready=game.time<ROUND-HEAD_START,beast=game.beast;
+  me.pos.copy(headPos()); // the code maker's own body, so a friend who is the monster can reach it
   for(const a of everyone)a.hurtWait=(a.hurtWait||0)-dt;
   for(const p of players()){
     if(p.dead)continue;
@@ -1103,7 +1111,7 @@ const MAX_PLAYERS=8;
 function addPeer(id){
   if(peers.has(id))return peers.get(id);
   const body=new THREE.Group(),mesh=botShape.clone();mesh.position.y=-1.02;body.add(mesh);scene.add(body);
-  const beast=monsterModel();beast.arms.forEach(a=>a.visible=false);beast.scale.setScalar(.95);beast.head.rotation.order=mesh.children[1].rotation.order='YXZ';scene.add(beast);
+  const beast=grounded(monsterModel());beast.arms.forEach(a=>a.visible=false);beast.scale.setScalar(.95);beast.head.rotation.order=mesh.children[1].rotation.order='YXZ';scene.add(beast);
   const a={pid:id,body,beast,upper:mesh.children[0],headMesh:mesh.children[1],lower:mesh.children[2],gone:{},dead:false,grabbed:null,carried:null,since:0,size:1,yaw:Math.PI,pos:new V(0,.75,1),vel:new V(),q:new THREE.Quaternion(),talk:0,head(){return this.pos.clone();}};
   a.hands=[-1,1].map(side=>{const m=protoHand[side<0?0:1].clone();scene.add(m);return{side,owner:a,mesh:m,pos:new V(),swing:new V(),anchor:null,squeeze:false,held:null,arm:protoArm.map(x=>{const c=x.clone();scene.add(c);return c;})};});
   const p={actor:a,heard:Date.now(),kick:null};a.peer=p;peers.set(id,p);return p;
@@ -1332,6 +1340,90 @@ function voiceTick(){
 setInterval(voiceTick,2000);
 addEventListener('mousedown',()=>{for(const c of calls.values())if(c.audio.srcObject&&c.audio.paused)c.audio.play().catch(()=>{});});
 
+/* ---------- webcam hands: tracked inside this page; the video is never saved or sent anywhere ---------- */
+const VISION='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.5.0';
+const MODEL='https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const webcam={on:false,busy:false,tracker:null,video:null,note:null,frame:-1,last:0,hands:[null,null]}; // hands: 0 left, 1 right
+function camNote(t){if(webcam.note&&webcam.note.textContent!==t)webcam.note.textContent=t;}
+async function startWebcam(){
+  if(webcam.on||webcam.busy)return;webcam.busy=true;
+  if(!webcam.note){ // a small mirror-image preview in the corner
+    const panel=document.createElement('div');panel.style.cssText='position:fixed;right:10px;bottom:10px;width:300px;z-index:5;color:#fff;font:13px sans-serif;background:#000a;padding:6px;border-radius:8px;pointer-events:none';
+    webcam.video=document.createElement('video');webcam.video.muted=true;webcam.video.playsInline=true;webcam.video.style.cssText='width:100%;transform:scaleX(-1);border-radius:4px';
+    webcam.note=document.createElement('div');webcam.lines=document.createElement('canvas');webcam.lines.width=320;webcam.lines.height=240;
+    webcam.lines.style.cssText='position:absolute;left:0;top:0;width:100%';
+    const view=document.createElement('div');view.style.cssText='position:relative';view.append(webcam.video,webcam.lines);
+    panel.append(view,webcam.note);document.body.append(panel);
+  }
+  try{
+    camNote('Allow the camera...');
+    webcam.video.srcObject=await navigator.mediaDevices.getUserMedia({video:{width:640,height:480,facingMode:'user'}});
+    await webcam.video.play();
+    camNote('Loading hand tracking...');
+    const{FilesetResolver,HandLandmarker}=await import(VISION+'/vision_bundle.mjs');
+    const files=await FilesetResolver.forVisionTasks(VISION+'/wasm');
+    const options=delegate=>({baseOptions:{modelAssetPath:MODEL,delegate},runningMode:'VIDEO',numHands:2});
+    webcam.tracker=await HandLandmarker.createFromOptions(files,options('GPU')).catch(()=>HandLandmarker.createFromOptions(files,options('CPU')));
+    webcam.on=true;camNote('Show your hands to the camera');
+  }catch(e){
+    camNote(e.name==='NotAllowedError'?'Camera blocked. Allow it in the browser, then reload.':'Hand tracking could not start: '+e.message+'. Keyboard and mouse still work.');
+    webcam.video.srcObject?.getTracks().forEach(t=>t.stop());
+  }
+  webcam.busy=false;
+}
+// turn 21 points per hand into where it is, how close it is and which fingers are bent
+function readHands(result,now){
+  const found=(result.landmarks||[]).map((p,i)=>{
+    const w=result.worldLandmarks?.[i]||p,far=(a,b)=>Math.hypot(w[a].x-w[b].x,w[a].y-w[b].y,w[a].z-w[b].z);
+    const bent=[8,12,16,20].map(tip=>THREE.MathUtils.clamp((1.9-far(tip,0)/far(tip-3,0))/.9,0,1)); // 0 straight, 1 curled
+    const size=Math.hypot((p[9].x-p[0].x)*4/3,p[9].y-p[0].y)||.1;
+        const side=result.handedness?.[i]?.[0]?.categoryName==='Left'?0:1;
+    return{p,w,x:(p[0].x+p[9].x)/2,y:(p[0].y+p[9].y)/2,size,bent,thumb:THREE.MathUtils.clamp((1.35-far(4,17)/far(2,17))/.45,0,1),side};
+  });
+  // you face the camera, so your left hand is on the right of its picture
+  if(found.length===2){found.sort((a,b)=>b.x-a.x);found[0].side=0;found[1].side=1;}
+  else if(found.length){ // one hand: stay the hand it was a moment ago
+    const f=found[0],near=webcam.hands.find(o=>o&&now-o.at<300&&Math.hypot(o.x-f.x,o.y-f.y)<.2);
+    if(near)f.side=near.side;
+  }
+  for(const f of found){
+    const old=webcam.hands[f.side],recent=old&&now-old.at<300,mix=recent?.55:1,curled=f.bent.filter(v=>v>.6).length;
+    for(const k of['x','y','size'])f[k]=recent?old[k]+(f[k]-old[k])*mix:f[k];
+    f.fist=recent&&old.fist?curled>=2:curled>=3; // easier to keep hold than to take hold
+    const turn=handTurn(f.w,f.side?1:-1);f.q=recent&&old.q?old.q.clone().slerp(turn,.6):turn;
+    f.rest=old?.rest||f.size;f.at=now;webcam.hands[f.side]=f;
+  }
+}
+// which way the hand points and which way the palm faces, mirrored into the game
+function handTurn(w,side){
+  const v=i=>new V(-w[i].x,-w[i].y,w[i].z||0);
+  const z=v(0).sub(v(9)).normalize(),x=v(17).sub(v(5)).multiplyScalar(side);
+  x.addScaledVector(z,-x.dot(z)).normalize();
+  if(!x.lengthSq()||!z.lengthSq())return new THREE.Quaternion();
+  return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x,new V().crossVectors(z,x),z));
+}
+// the mirror preview shows the joints the tracker found
+const JOINTS=[[0,1,2,3,4],[0,5,6,7,8],[5,9,10,11,12],[9,13,14,15,16],[13,17,18,19,20],[0,17]];
+function drawSkeleton(){
+  const c=webcam.lines;if(!c)return;
+  const g=c.getContext('2d');g.clearRect(0,0,c.width,c.height);g.lineWidth=3;
+  for(const h of webcam.hands){if(!h||performance.now()-h.at>300)continue;
+    const px=q=>[(1-q.x)*c.width,q.y*c.height];g.strokeStyle=g.fillStyle=h.fist?'#ffb020':'#4f8';
+    for(const chain of JOINTS){g.beginPath();chain.forEach((j,i)=>g[i?'lineTo':'moveTo'](...px(h.p[j])));g.stroke();}
+    for(const q of h.p){g.beginPath();g.arc(...px(q),3,0,7);g.fill();}
+  }
+}
+function trackHands(){
+  if(!webcam.on)return;
+  const v=webcam.video,now=performance.now();
+  if(v.readyState<2||v.currentTime===webcam.frame||now-webcam.last<33)return;
+  webcam.frame=v.currentTime;webcam.last=now;
+  readHands(webcam.tracker.detectForVideo(v,now),now);
+  drawSkeleton();
+  const seen=webcam.hands.filter(h=>h&&now-h.at<300);
+  camNote(seen.length?seen.map(h=>(h.side?'Right':'Left')+(h.fist?' fist':' open')).join(' · ')+'  (C recentres)':'Show your hands to the camera');
+}
+
 /* ---------- PC controls: keys and mouse drive the same hands and physics ---------- */
 let pc=false,yaw=0,pitch=-.15,phase=0,pull=0;const keys={},mouse=[false,false];
 function updatePC(dt){
@@ -1344,25 +1436,60 @@ function updatePC(dt){
   phase=moving?(phase+dt/.7)%1:0;
   const push=.4,q=phase<push?phase/push:(phase-push)/(1-push);
   const along=moving?(phase<push?.45-.65*q:-.2+.65*q):.2;
-  const y=moving?(phase<push?-.78-.06*q:-.8+.45*Math.sin(Math.PI*q)):-.5;
+  const ground=.12-(me.drop||BODY_DROP)-BODY_R; // height of a hand lying on the floor, seen from the head
+  const y=moving?(phase<push?-.78-.06*q:-.8+.45*Math.sin(Math.PI*q)):ground/tall;
   const right=new V(1,0,0).applyAxisAngle(up,yaw),move=moving?dir:new V(0,0,-1).applyAxisAngle(up,yaw);
   const targets=hands.map(h=>right.clone().multiplyScalar(h.side*.36*size).addScaledVector(move,along*size).add(new V(0,y*tall,0)).add(head));
   // mouse: right hand on the left button, left hand on the right button
   const beast=game.beast===me,flatLook=(p,r)=>p.distanceTo(head)<r&&p.clone().sub(head).normalize().dot(look)>.6;
   [[1,mouse[0]],[0,mouse[1]]].forEach(([i,down])=>{
     const h=hands[i],other=hands[1-i];h.squeeze=down;
-    if(!down)return;
+    if(!down){h.ripping=null;return;}
+    // this hand pressed while the other has somebody: reach in beside it, then tear away
+    if(h.ripping===null||h.ripping===undefined){if(other.held==='toy'&&h.held!=='toy')h.ripping=0;}
+    if(typeof h.ripping==='number'){
+      h.ripping+=dt;targets[i].copy(other.pos);targets[i].y-=.1;
+      if(h.ripping<.5)h.pos.copy(targets[i]);else targets[i].addScaledVector(right,h.side*Math.min(1.8,(h.ripping-.5)*2));
+      return;
+    }
     if(h.pull||h.piece&&other.hold){pull+=dt*1.2;targets[i].copy(other.pos).addScaledVector(right,h.side*Math.min(1.6,.2+pull));return;}
     if(other.hold||other.piece?.part==='corpse'&&!h.piece){pull=0;targets[i].copy(other.pos);targets[i].y-=.1;h.pos.copy(targets[i]);return;}
     const things=[...(beast?survivors().map(a=>a.pos):[]),...pieces.map(where)];
-    const aim=h.hold||h.piece?null:things.filter(p=>flatLook(p,beast?2.8:1.8)).sort((a,b)=>a.distanceTo(head)-b.distanceTo(head))[0];
+    const aim=h.hold||h.piece||h.held==='toy'?null:things.filter(p=>flatLook(p,beast?2.8:1.8)).sort((a,b)=>a.distanceTo(head)-b.distanceTo(head))[0];
     targets[i].copy(aim||head.clone().addScaledVector(look,.8*size).addScaledVector(right,h.side*.2*size));
     if(aim&&h.held!=='toy')h.pos.copy(aim);
   });
+  // webcam hands take over from the automatic ones; while you hold WASD they keep walking for you
+  const now=performance.now(),tracked=[false,false];
+  if(webcam.on)for(const[i,h]of hands.entries()){
+    const c=webcam.hands[i];
+    if(!c||now-c.at>300){h.bend=[0,0,0];continue;}
+    tracked[i]=true;h.squeeze=c.fist||mouse[1-i];
+    h.bend=[c.bent[0],Math.max(c.bent[1],c.bent[2]),c.thumb];
+    if(moving&&!c.fist)continue;
+    const reach=THREE.MathUtils.clamp(.65+(1-c.rest/c.size)*1.7,.15,1.2); // bigger in the picture = stretched further out
+    const ahead=new V(0,0,-1).applyAxisAngle(up,yaw);
+    targets[i].copy(head).addScaledVector(right,(.5-c.x)*2*size).addScaledVector(ahead,reach*size).add(new V(0,c.y<.5?((.5-c.y)*1.9-.22)*tall // upper half: hands in the air
+      :THREE.MathUtils.lerp(-.22*tall,ground-.12,Math.min(1.6,(c.y-.5)/.22)),0)); // lower them to touch the ground, further to push
+    if(c.fist&&!h.hold&&!h.piece&&!h.pull&&h.held!=='toy'){ // a fist near something you're facing reaches for it
+      const things=[...(beast?survivors().map(a=>a.pos):[]),...pieces.map(where)];
+      const aim=things.filter(p=>flatLook(p,beast?2.8:1.8)&&p.distanceTo(targets[i])<1.6*size).sort((a,b)=>a.distanceTo(targets[i])-b.distanceTo(targets[i]))[0];
+      if(aim){targets[i].copy(aim);h.pos.copy(aim);}
+    }
+  }
+  for(const[i,h]of hands.entries())if(h.mesh.fingers){
+    h.mesh.fingers.forEach((f,k)=>{const b=tracked[i]?h.bend[k]:0;if(k<2)f.rotation.x=-1.7*b;else f.rotation.set(-.6*b,-h.side*1.1*b,0);});
+  }
   if(keys.Space&&me.grounded){me.vel.y=4.5;keys.Space=false;}
   stepBody(me,targets,dt);
   for(const h of hands){h.mesh.position.copy(h.pos);h.mesh.rotation.set(0,yaw,0);}
-  for(const h of hands)h.arm[0].visible=h.arm[1].visible=false; // up close on a flat screen the arms fill the view
+  // arms only with webcam hands (otherwise they just fill the screen); the hands turn the way yours do
+  const facing=new THREE.Quaternion().setFromAxisAngle(up,yaw);
+  for(const[i,h]of hands.entries()){
+    h.arm[0].visible=h.arm[1].visible=webcam.on&&!me.gone[armKey(h)];
+    if(tracked[i]&&webcam.hands[i].q)h.mesh.quaternion.copy(facing).multiply(webcam.hands[i].q);
+  }
+  if(webcam.on)updateArms();
   wrist.position.copy(head).addScaledVector(look,.6).addScaledVector(right,-.42).add(new V(0,.22,0));wrist.lookAt(head);
 }
 function playPC(){
@@ -1370,6 +1497,7 @@ function playPC(){
   renderer.domElement.requestPointerLock?.()?.catch?.(()=>{}); // if the mouse isn't captured, clicking the game tries again
 }
 document.getElementById('pcBtn').onclick=playPC;
+document.getElementById('camBtn').onclick=()=>{playPC();startWebcam();};
 renderer.domElement.addEventListener('mousedown',e=>{if(!pc)return;
   if(!document.pointerLockElement)renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});
   mouse[e.button===2?1:0]=true;});
@@ -1378,6 +1506,7 @@ addEventListener('contextmenu',e=>{if(pc)e.preventDefault();});
 addEventListener('mousemove',e=>{if(!pc||!(document.pointerLockElement||e.buttons))return; // captured mouse, or drag with a button held
 yaw-=e.movementX*.0025;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0025,-1.4,1.4);});
 addEventListener('keydown',e=>{if(!pc||e.repeat)return;keys[e.code]=true;if(e.code==='KeyT')wantMonster();
+if(e.code==='KeyC')for(const c of webcam.hands)if(c)c.rest=c.size;
 if(e.code==='KeyV'&&micTrack){micTrack.enabled=!micTrack.enabled;announce(micTrack.enabled?'MIC ON':'MIC MUTED');}if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys[e.code]=false);
 setInterval(netTick,POTATO?100:66);
@@ -1397,7 +1526,7 @@ renderer.setAnimationLoop(()=>{
   if(vr||pc){
     if(caughtTime>0){caughtTime-=dt;scare.visible=true;scare.position.x=rnd(-.03,.03);
       if(caughtTime<=0){scare.visible=false;movePlayer(rnd(-3,3),rnd(19,22));announce('YOU DIED','Wait here for','the next game');}}
-    else if(vr)updatePlayer(dt);else updatePC(dt);
+    else if(vr)updatePlayer(dt);else{trackHands();updatePC(dt);}
     updatePanels(dt);moveMouth(dt);
   }else{camera.rotation.y=Math.sin(t*.2)*.6;}
   // the player who made the code runs the bots and rounds
@@ -1434,7 +1563,7 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
   navigator.xr.offerSession?.('immersive-vr',OPTS).then(start).catch(()=>{});
 }).catch(fail);
 addEventListener('resize',()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}});
-for(const id of['go','pcBtn'])document.getElementById(id).disabled=false;
+for(const id of['go','pcBtn','camBtn'])document.getElementById(id).disabled=false;
 document.getElementById('load').hidden=true;
 window.dbg={THREE,me,hands,bots,everyone,peers,game,net,startRound,survivors,detach,monster,M,camera,rig,scene,renderer,keys,mouse,get pieces(){return pieces},POTATO};
 </script></body></html>
