@@ -13,8 +13,7 @@ input{font-size:20px;padding:12px;width:6em;text-transform:uppercase;border-radi
 </head><body>
 <div id="ui"><h2>HOP VR</h2>
 <p>Each round you or one of 9 bots is the monster. The longer you go without being picked, the better your chance. Survivors bring 12 gold to the green recycler or last 3 minutes. The monster tags everyone. Push off floor and walls with your hands to move, grip to grab, right stick turns.</p>
-<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p id="colors">Stuffing: <button data-c="#f3efe0">White</button> <button data-c="#ffd91a">Yellow</button> <button data-c="#2f7bff">Blue</button> <button data-c="#35d45a">Green</button> <button data-c="#b04dff">Purple</button><br>
-Any shade <input id="hue" type="range" min="35" max="320" value="55" style="width:14em;vertical-align:middle"> <span id="swatch" style="display:inline-block;width:2em;height:1em;background:#f3efe0"></span></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
+<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
 <script>
 addEventListener('error',e=>{const l=document.getElementById('load');if(l){l.hidden=false;l.textContent='Something went wrong: '+(e.message||'a file did not download ('+(e.target.src||'check your internet')+')');}},true);
 </script>
@@ -641,7 +640,7 @@ function updateMonster(dt,t){
 /* ---------- bots ---------- */
 // a bot only decides where its hands go; stepBody moves it exactly the way it moves you
 const botShape=playerModel(false),HOME=[[-4,-1],[-2,-.6],[0,-1],[2,-.6],[4,-1],[-3,1.5],[0,1.6],[3,1.5],[-4.8,2.3]];
-const stuffMat=new THREE.MeshLambertMaterial({color:0xf3efe0});
+const stuffMat=new THREE.MeshLambertMaterial({color:0xff0000});
 // split the toy's body into a top and bottom half so it can come apart
 {const whole=botShape.children[0],g=whole.geometry,p=g.attributes.position,ix=g.index.array;
   const half=top=>{const keep=[];for(let i=0;i<ix.length;i+=3)if(((p.getY(ix[i])+p.getY(ix[i+1])+p.getY(ix[i+2]))/3>=.66)===top)keep.push(ix[i],ix[i+1],ix[i+2]);
@@ -763,7 +762,7 @@ mirror.onBeforeRender=(...args)=>{
 };
 
 /* ---------- grab and pull apart (plush toys: stuffing, no blood) ---------- */
-const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xf6f2e4});
+const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xff0000});
 let pieces=[],puffs=[],threads=[];
 function puff(at,n=25){for(let i=0;i<n;i++){const m=new THREE.Mesh(puffGeo,puffMat);m.position.copy(at);scene.add(m);
   puffs.push({m,v:new V(rnd(-1.5,1.5),rnd(.2,2.5),rnd(-1.5,1.5)),life:rnd(.6,1.6)});}}
@@ -1127,15 +1126,6 @@ yaw-=e.movementX*.0025;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0025,-1.4,
 addEventListener('keydown',e=>{if(!pc||e.repeat)return;keys[e.code]=true;if(e.code==='KeyT')wantMonster();if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys[e.code]=false);
 setInterval(netTick,66);
-
-/* ---------- stuffing colour, remembered for next time ---------- */
-function setStuffing(c){
-  stuffMat.color.set(c);puffMat.color.set(c);document.getElementById('swatch').style.background=c;
-  try{localStorage.setItem('hopvr-stuffing',c);}catch(e){}
-}
-for(const b of document.querySelectorAll('#colors button'))b.onclick=()=>setStuffing(b.dataset.c);
-document.getElementById('hue').oninput=e=>setStuffing('#'+new THREE.Color().setHSL(e.target.value/360,.95,.55).getHexString());
-try{const c=localStorage.getItem('hopvr-stuffing');if(c)setStuffing(c);}catch(e){}
 
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
