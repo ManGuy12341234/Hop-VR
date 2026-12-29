@@ -37,7 +37,40 @@ const torch=new THREE.PointLight(0xffe2b0,6,9,1.4);if(!POTATO)camera.add(torch);
 /* ---------- level ---------- */
 const boxes=[];
 const mats={};
-const mat=c=>mats[c]||(mats[c]=new THREE.MeshLambertMaterial({color:c}));
+// surface detail: worked out from where a pixel is in the world, so it never stretches on long walls
+// kind 0 = dirty metal, 1 = wall panels, 2 = wood planks, 3 = floor tiles
+function surface(m,kind){
+  m.onBeforeCompile=sh=>{
+    sh.vertexShader='varying vec3 vWP,vWN;\n'+sh.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec4 wp=vec4(transformed,1.);vec3 wn=objectNormal;
+      #ifdef USE_INSTANCING
+      wp=instanceMatrix*wp;wn=mat3(instanceMatrix)*wn;
+      #endif
+      vWP=(modelMatrix*wp).xyz;vWN=normalize(mat3(modelMatrix)*wn);`);
+    sh.fragmentShader=`varying vec3 vWP,vWN;
+      float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+      float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
+      float fbm(vec2 p){float v=0.,a=.5;for(int i=0;i<4;i++){v+=a*vn(p);p*=2.03;a*=.5;}return v;}
+      `+sh.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+      {vec3 n=abs(vWN);bool up=n.y>.5;vec2 uv=up?vWP.xz:(n.x>n.z?vWP.zy:vWP.xy);
+       float big=fbm(uv*.7),fine=fbm(uv*7.),k=.8+.22*big+.16*fine;
+       ${kind===1?`vec2 f=abs(fract(uv*vec2(.5,.5))-.5);k*=1.-.35*smoothstep(.485,.5,max(f.x,f.y));
+         k*=1.-.25*smoothstep(.47,.5,abs(fract(uv.y*.5+.25)-.5))*step(.5,1.-n.y);
+         vec2 r=abs(fract(uv*.5)-.5);k*=1.-.4*(1.-smoothstep(.02,.03,length(r-.44)));`:''}
+       ${kind===2?`float a=n.y>.5?uv.x:uv.y;k*=.82+.18*sin(a*90.+fbm(uv*vec2(2.,12.))*8.);
+         k*=1.-.4*smoothstep(.47,.5,abs(fract(a*3.3)-.5));`:''}
+       ${kind===3?`vec2 f=abs(fract(uv)-.5);k*=1.-.4*smoothstep(.47,.5,max(f.x,f.y));k*=.9+.2*h21(floor(uv));`:''}
+       if(!up)k*=mix(.6,1.,smoothstep(0.,.9,vWP.y)); // grime along the bottom of walls
+       if(n.y<-.5||vWN.y<-.5)k*=.85;
+       k*=.9+.25*smoothstep(.62,.9,fbm(uv*.35+3.)); // stains
+       diffuseColor.rgb*=k;}`);
+  };
+  m.customProgramCacheKey=()=>'surface'+kind;
+  return m;
+}
+const kindOf=c=>c===0x4a5058?1:c===0x6b4f32?2:[0x2b2d30,0x34332f,0x2c2b33].includes(c)?3:0;
+const mat=c=>mats[c]||(mats[c]=surface(new THREE.MeshLambertMaterial({color:c}),kindOf(c)));
 function box(x,y,z,w,h,d,c,solid=true){
   const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(c));m.position.set(x,y,z);scene.add(m);
   if(solid)boxes.push(new THREE.Box3(new V(x-w/2,y-h/2,z-d/2),new V(x+w/2,y+h/2,z+d/2)));
@@ -141,11 +174,13 @@ for(const z in cellsIn)for(let r=0;r<ROWS;r+=2){ // steel beams across each room
     const w=(j-i+1)*CELL;deco(xL(cs[i])+w/2,3.87,zT(r)+CELL/2,w,.24,.22,STEEL);i=j+1;}
 }
 const mean=(cs,i)=>cs.reduce((s,p)=>s+p[i],0)/cs.length;
+const lamps=[];
 const LAMPS={L:0x99aaff,V:0xffcc77,F:0xff8866,I:0x66ff99,K:0x99aaff,N:0xfff0dd,S:0xfff0dd,B:0xff8866,U:0x99aaff,D:0xffcc77,Dd:0xff5544};
 for(const z in LAMPS){ // one light for each of the bigger rooms
   const cs=cellsIn[z],x=cellX(mean(cs,0)),y=cellZ(mean(cs,1)),c=LAMPS[z];
   const l=new THREE.PointLight(c,9,18,1.3);l.position.set(x,3.5,y);if(!POTATO)scene.add(l);
-  box(x,3.95,y,.8,.08,.8,c,false).material=new THREE.MeshBasicMaterial({color:c});
+  const bulb=box(x,3.95,y,.8,.08,.8,c,false);bulb.material=new THREE.MeshBasicMaterial({color:c});
+  lamps.push({l,bulb,c:new THREE.Color(c),bad:rand(0,1)<.35,phase:rand(0,9),off:0});
 }
 const inside=(c,r,z)=>zone(c-1,r)===z&&zone(c+1,r)===z&&zone(c,r-1)===z&&zone(c,r+1)===z;
 const doorKey=(c,r,dc,dr)=>dc?'V'+(dc>0?c+1:c)+','+r:'H'+(dr>0?r+1:r)+','+c;
@@ -171,7 +206,7 @@ for(const z in cellsIn){ // rooms get crates, pillars, barrels and lockers
   }
 }
 {
-  const o=new THREE.Object3D(),col=new THREE.Color(),m=new THREE.MeshLambertMaterial();
+  const o=new THREE.Object3D(),col=new THREE.Color(),m=surface(new THREE.MeshLambertMaterial(),0);
   const geo={box:new THREE.BoxGeometry(1,1,1),tube:new THREE.CylinderGeometry(.5,.5,1,12)};
   for(const k in bits){
     const mesh=new THREE.InstancedMesh(geo[k],m,bits[k].length);
@@ -331,10 +366,23 @@ function poseFingers(h,want,k=1){
     else{root.rotation.set(-.45*b,-h.side*.9*b,0);joint.rotation.set(-.2*b,-h.side*.9*b,0);}
   });
 }
-// VR: the trigger curls the finger beside the thumb, the grip closes the whole hand, thumb buttons press the thumb down
+// VR: every finger closes on its own.
+// Controllers: trigger = the finger beside the thumb, grip = the other finger, thumb buttons/stick = the thumb.
+// Resting a finger on a button curls it a little. With hand tracking your real fingers drive them.
+const touchBend=(btn,amount)=>Math.max(btn?.value||0,btn?.pressed?1:0,btn?.touched?amount:0);
+function trackedBend(h){
+  const j=h.xrHand?.joints;if(!j||!j.wrist||!j['index-finger-tip'])return null;
+  const w=j.wrist.position,d=n=>j[n]?j[n].position.distanceTo(w):null;
+  const k=(dist,open,shut)=>dist==null?0:Math.min(1,Math.max(0,(open-dist)/(open-shut)));
+  const other=['middle-finger-tip','ring-finger-tip','pinky-finger-tip'].map(n=>k(d(n),.16,.075));
+  const thumb=j['thumb-tip']&&j['middle-finger-metacarpal']?k(j['thumb-tip'].position.distanceTo(j['middle-finger-metacarpal'].position),.085,.035):0;
+  return[k(d('index-finger-tip'),.165,.075),other.reduce((a,b)=>a+b)/3,thumb];
+}
 function curl(h,dt){
-  const b=h.gp?.buttons||[],grip=b[1]?.value||0,thumb=[3,4,5].some(i=>b[i]?.pressed)?1:0;
-  poseFingers(h,[Math.max(b[0]?.value||0,grip),grip,Math.max(thumb,grip*.85)],dt*20);
+  let want=trackedBend(h);
+  if(want){h.squeeze=want[1]>.65;} // a tracked hand grabs when you close your fingers
+  else{const b=h.gp?.buttons||[];want=[touchBend(b[0],.3),touchBend(b[1],.3),Math.max(...[3,4,5].map(i=>touchBend(b[i],.45)))];}
+  poseFingers(h,want,dt*20);
 }
 // arm pieces are 1 unit long along +z, then stretched between joints each frame
 function limb(r1,r2){
@@ -477,7 +525,8 @@ const hands=[0,1].map(i=>{
   const side=i?1:-1,mesh=hand(side);scene.add(mesh);
   const grip=renderer.xr.getControllerGrip(i),ctl=renderer.xr.getController(i);rig.add(grip,ctl);
   const h={side,mesh,grip,pos:new V(),prev:new V(),anchor:null,n:null,squeeze:false,held:null,gp:null,bend:[0,0,0],swing:new V()};
-  ctl.addEventListener('connected',e=>{h.gp=e.data.gamepad;h.side=e.data.handedness==='left'?-1:1;
+  const xrHand=renderer.xr.getHand(i);rig.add(xrHand);
+  ctl.addEventListener('connected',e=>{h.gp=e.data.gamepad;h.xrHand=e.data.hand?xrHand:null;h.side=e.data.handedness==='left'?-1:1;
     scene.remove(h.mesh);h.mesh=hand(h.side);h.mesh.scale.setScalar(me.size>1?2.6:1.3);scene.add(h.mesh);});
   return h;
 });
@@ -600,7 +649,7 @@ let turned=false;
 function updatePlayer(dt){
   const head=headPos();
   const targets=hands.map(h=>{
-    h.squeeze=!!h.gp?.buttons[1]?.pressed;
+    h.squeeze=h.xrHand?!!h.squeeze:!!h.gp?.buttons[1]?.pressed;
     // short arms feel bad in VR, so reach is stretched a little
     const shoulder=head.clone();shoulder.y-=.2*(me.size||1);
     return h.grip.getWorldPosition(new V()).sub(shoulder).multiplyScalar(me.size>1?1.7:1.4).add(shoulder);
@@ -656,7 +705,7 @@ function sees(a,b){
 }
 let caughtTime=0,walk=0;
 const jaws={pos:new V(),swing:new V()}; // the AI monster's grip
-const puffMatEarly=new THREE.MeshBasicMaterial({color:0x8f101c});
+const puffMatEarly=new THREE.MeshBasicMaterial({color:0xf6f2e4});
 function dropVictim(){const a=M.victim;if(!a)return;M.victim=null;a.grabbed=a.carried=null;endRip(a);}
 // the AI monster lifts its victim, takes the top and the bottom in separate claws, and slowly pulls them apart
 const RIP_LIFT=.8,RIP_SNAP=4.2,lerp=THREE.MathUtils.lerp;
@@ -695,6 +744,20 @@ function guestRip(dt){ // friends who joined see the same thing, timed by the co
   if(a){if(guestRipped!==a){endRip(guestRipped);guestRipped=a;guestRipT=r[1];}guestRipT=Math.max(guestRipT+dt,r[1]-.2);ripPose(a,guestRipT);}
   else if(guestRipped){endRip(guestRipped);guestRipped=null;}
   if(!a)monster.arms.forEach((m,i)=>m.position.x+=((i?.48:-.48)-m.position.x)*Math.min(1,dt*4));
+}
+// lights: a slow breathe, some bad bulbs that stutter, and the lights near the monster dim and turn red
+const monsterGlow=new THREE.PointLight(0xff2a14,0,9,1.6);monsterGlow.position.y=2;if(!POTATO)monster.add(monsterGlow);
+function updateLights(dt,t){
+  const beast=beastPos?.();
+  for(const L of lamps){
+    let k=1+.06*Math.sin(t*1.3+L.phase);
+    if(L.bad){L.off-=dt;if(L.off<=0&&Math.random()<dt*.6)L.off=rnd(.05,.4);if(L.off>0)k*=Math.random()<.5?.08:.5;}
+    let red=0;
+    if(beast){const d=Math.hypot(beast.x-L.l.position.x,beast.z-L.l.position.z);if(d<9){red=1-d/9;k*=1-.45*red*(.6+.4*Math.sin(t*9));}}
+    L.l.intensity=9*k;L.l.color.copy(L.c).lerp(new THREE.Color(0xff3020),red*.6);
+    L.bulb.material.color.copy(L.l.color).multiplyScalar(Math.min(1,.25+.75*k));
+  }
+  monsterGlow.intensity=monster.visible?(M.state==='chase'?5+2.5*Math.sin(t*12):1.6+.5*Math.sin(t*2)):0;
 }
 function updateMonster(dt,t){
   const head=headPos();
@@ -760,7 +823,7 @@ function updateMonster(dt,t){
 /* ---------- bots ---------- */
 // a bot only decides where its hands go; stepBody moves it exactly the way it moves you
 const botShape=playerModel(false),HOME=[[-4,-1],[-2,-.6],[0,-1],[2,-.6],[4,-1],[-3,1.5],[0,1.6],[3,1.5],[-4.8,2.3]];
-const stuffMat=new THREE.MeshLambertMaterial({color:0x941323});
+const stuffMat=new THREE.MeshLambertMaterial({color:0xf3efe0});
 // split the toy's body into a top and bottom half so it can come apart
 {const whole=botShape.children[0],g=whole.geometry,p=g.attributes.position,ix=g.index.array;
   const half=top=>{const keep=[];for(let i=0;i<ix.length;i+=3)if(((p.getY(ix[i])+p.getY(ix[i+1])+p.getY(ix[i+2]))/3>=.66)===top)keep.push(ix[i],ix[i+1],ix[i+2]);
@@ -846,7 +909,7 @@ const owned=a=>[a.body,...a.hands.flatMap(h=>[h.mesh,...h.arm])];
 function dress(){
   paintLook([myBody,...hands.flatMap(h=>[h.mesh,...h.arm])],game.beast===me?null:myLook.c); // the monster keeps its own colour
   for(const[id,p]of peers){
-    const a=p.actor,look=a.look||cleanLook();paintLook(owned(a),look.c);
+    const a=p.actor,look=a.look||cleanLook();paintLook(owned(a),a===game.beast?null:look.c); // monsters are never coloured
     const seenNow=a.beast.visible||a.body.visible;
     a.tag.visible=seenNow&&!!look.name;
     if(a.tag.visible){a.tag.userData.write(look.name);a.tag.position.copy(a.pos);a.tag.position.y+=a.beast.visible?.75:.5;}
@@ -925,7 +988,7 @@ function showLook(){
   text('YOUR NAME AND COLOUR',512,36,40,'#7f9');
   button('',40,66,944,84,()=>{typing=true;showLook();},typing?'#2b6a45':'#10261a');
   text(myLook.name+(typing?'_':'')||'(no name)',512,108,48,'#fff');
-  ['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach((row,r)=>[...row].forEach((ch,i)=>button(ch,52+[0,46,138][r]+i*92,165+r*90,92,90,()=>addLetter(ch))));
+  ['1234567890','QWERTYUIOP','ASDFGHJKL','ZXCVBNM'].forEach((row,r)=>[...row].forEach((ch,i)=>button(ch,52+[0,0,46,138][r]+i*92,160+r*67,92,67,()=>addLetter(ch))));
   button('SPACE',62,435,400,90,()=>addLetter(' '));
   button('DELETE',462,435,250,90,()=>setLook(myLook.name.slice(0,-1),myLook.c),'#4a2a20');
   button('CLEAR',712,435,250,90,()=>setLook('',myLook.c),'#4a2a20');
@@ -1131,8 +1194,7 @@ mirror.onBeforeRender=(...args)=>{
 };
 
 /* ---------- grab and pull apart (plush toys: stuffing, no blood) ---------- */
-const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0x9e1422});
-const strandMats=[0x650b16,0x9e1422,0xc52b38,0x7e101c,0xb51d2b].map(color=>new THREE.MeshBasicMaterial({color}));
+const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xf6f2e4});
 let pieces=[],puffs=[],pieceId=0;
 function puff(at,n=25){for(let i=0;i<(POTATO?n>>2:n);i++){const m=new THREE.Mesh(puffGeo,puffMat);m.position.copy(at);scene.add(m);
   puffs.push({m,v:new V(rnd(-1.5,1.5),rnd(.2,2.5),rnd(-1.5,1.5)),life:rnd(.6,1.6)});}}
@@ -1355,13 +1417,12 @@ function updateFluff(dt){
     if(body)a.copy(body.pts[q.part==='head'?2:q.part==='lower'?1:0]);
     if(!body){if(q.part==='lower')a.y-=.4;else if(q.part==='head')a.y-=.25;else a.y-=.3;}
     const c=where(q),d=a.distanceTo(c);
-    if(!q.lines){q.lines=Array.from({length:15},(_,i)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),strandMats[i%strandMats.length]);scene.add(m);return m;});
-      q.jitter=q.lines.map(()=>new V(rnd(-.13,.13),rnd(-.09,.09),rnd(-.13,.13)));
-      q.strandPhase=rnd(0,Math.PI*2);}
+    if(!q.lines){q.lines=Array.from({length:9},()=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),puffMat);scene.add(m);return m;});
+      q.jitter=q.lines.map(()=>new V(rnd(-.09,.09),rnd(-.06,.06),rnd(-.09,.09)));}
     if(d>1.3){q.lines.forEach(m=>scene.remove(m));q.lines=null;q.snapped=true;puff(a.lerp(c,.5),12);continue;}
     q.lines.forEach((m,i)=>{
-      const u=i/15,v=(i+1)/15,off=q.jitter[i],at=t=>a.clone().lerp(c,t).addScaledVector(off,1-Math.abs(t*2-1)*.5).add(new V(Math.sin(t*9+q.strandPhase)*.035,-Math.sin(t*Math.PI)*(.10+(i%3)*.025),Math.cos(t*8+q.strandPhase)*.035));
-      const x=at(u),y=at(v),thick=Math.max(.003,.025*(1-d/1.3))*(i%4===0?1.35:.7);
+      const j=Math.floor(i/3),u=i%3,off=q.jitter[j*3],at=v=>a.clone().lerp(c,v).addScaledVector(off,1-Math.abs(v*2-1)*.5).add(new V(0,-Math.sin(v*Math.PI)*.12,0));
+      const x=at(u/3),y=at((u+1)/3),thick=Math.max(.004,.035*(1-d/1.3))*(u===1?.6:1);
       m.position.copy(x).add(y).multiplyScalar(.5);m.lookAt(y);m.scale.set(thick,thick,x.distanceTo(y));});
   }
   puffs=puffs.filter(q=>{q.life-=dt;q.v.y-=4*dt;q.v.multiplyScalar(1-dt*1.5);q.m.position.addScaledVector(q.v,dt);
@@ -1902,12 +1963,12 @@ renderer.setAnimationLoop(()=>{
     if(bots.includes(game.beast))updateMonster(dt,t);
     updateGame(dt);
   }
-  drawPeers();drawMe();drawHurt();dress();updateComputer();
+  drawPeers();drawMe();drawHurt();dress();updateComputer();updateLights(dt,t);
   renderer.render(scene,camera);
 });
 
 const go=document.getElementById('go'),msg=document.getElementById('msg');
-const OPTS={optionalFeatures:['local-floor']},ui=document.getElementById('ui');
+const OPTS={optionalFeatures:['local-floor','hand-tracking']},ui=document.getElementById('ui');
 async function start(s){
   initAudio();ac.resume();
   await renderer.xr.setSession(s);ui.hidden=true;
