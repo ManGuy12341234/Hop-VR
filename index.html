@@ -299,8 +299,7 @@ function playerModel(arms=true){
   g.add(sculpt(sh,.033));g.head=playerHead();g.head.position.set(0,1.02,.05);g.add(g.head);return g;
 }
 function playerHead(){
-  const sh=[cap([0,1.02,.05],[0,1.02,.05],.23),cap([0,1.0,.22],[0,1.0,.22],.165,.165,CREAM,.5),
-    cap([-.055,.93,.31],[.055,.93,.31],.018,.018,BLACK)];
+  const sh=[cap([0,1.02,.05],[0,1.02,.05],.23),cap([0,1.0,.22],[0,1.0,.22],.165,.165,CREAM,.5)];
   for(const s of[-1,1])sh.push(cap([s*.11,1.18,0],[s*.2,1.52,0],.07,.11,DARK,.45),cap([s*.2,1.52,0],[s*.235,1.75,0],.11,.065,DARK,.45),
     cap([s*.13,1.29,.035],[s*.2,1.52,.04],.035,.065,CREAM,.5),cap([s*.2,1.52,.04],[s*.23,1.72,.035],.065,.032,CREAM,.5));
   const head=sculpt(sh,.033);head.geometry.translate(0,-1.02,-.05);
@@ -308,6 +307,7 @@ function playerHead(){
   const ball=new THREE.SphereGeometry(1,16,12),white=new THREE.MeshBasicMaterial({color:0xf2f2ea}),black=new THREE.MeshBasicMaterial({color:0x050505});
   for(const s of[-1,1])for(const[m,r,z]of[[white,.056,.262],[black,.027,.29]]){
     const e=new THREE.Mesh(ball,m);e.scale.set(r,r,r*.5);e.position.set(s*.075,.02,z);head.add(e);}
+  const mouth=new THREE.Mesh(ball,black);mouth.name='mouth';mouth.scale.set(.062,.017,.022);mouth.position.set(0,-.09,.248);head.add(mouth);
   return head;
 }
 function monsterModel(){
@@ -735,6 +735,15 @@ for(const[x,y,w,h]of[[0,1.45,3.6,.1],[0,-1.45,3.6,.1],[1.75,0,.1,2.8],[-1.75,0,.
 // your own body: only drawn in the reflection, so it never blocks your view
 const myBody=botShape.clone(),myBeast=monsterModel();
 myBody.head=myBody.children[1];myBeast.arms.forEach(a=>a.visible=false);myBeast.scale.setScalar(.6);
+const jaw=new THREE.Mesh(new THREE.SphereGeometry(1,16,12),new THREE.MeshBasicMaterial({color:0x050505}));
+jaw.name='mouth';jaw.position.set(0,-.09,.235);jaw.scale.set(.085,.001,.035);myBeast.head.add(jaw);
+let talk=0;
+function moveMouth(dt){
+  const want=mic?THREE.MathUtils.clamp((micLevel-.012)*14,0,1):0;
+  talk+=(want-talk)*Math.min(1,dt*22);
+  myBody.getObjectByName('mouth').scale.y=.017+.04*talk;
+  jaw.scale.y=.001+.085*talk;jaw.position.y=-.1-.02*talk;
+}
 for(const m of[myBody,myBeast]){m.visible=false;m.head.rotation.order='YXZ';scene.add(m);}
 const reflect=mirror.onBeforeRender,FLIP=new THREE.Quaternion().setFromAxisAngle(new V(0,1,0),Math.PI);
 mirror.onBeforeRender=(...args)=>{
@@ -889,6 +898,24 @@ function updateGame(dt){
   else if((game.tick-=dt)<=0){game.tick=.5;drawBoards();}
 }
 
+/* ---------- test panel: touch it, or point and pull the trigger ---------- */
+const panels=[[.55,1.3,3.74,Math.PI],[0,1.6,-47.66,0]].map(([x,y,z,turn])=>{
+  const m=label(1,.5);m.position.set(x,y,z);m.rotation.y=turn;m.write('TEST','BE THE MONSTER','touch or trigger');scene.add(m);return m;});
+const aimRay=new THREE.Raycaster();let panelWait=0;
+function updatePanels(dt){
+  panelWait-=dt;
+  hands.forEach((h,i)=>{
+    const trigger=!!h.gp?.buttons[0]?.pressed,clicked=trigger&&!h.wasTrigger;h.wasTrigger=trigger;
+    const touched=panels.some(m=>{const q=m.worldToLocal(h.pos.clone());return Math.abs(q.x)<.5&&Math.abs(q.y)<.25&&q.z>-.05&&q.z<.2;});
+    let aimed=false;
+    if(clicked){const c=renderer.xr.getController(i);
+      aimRay.ray.origin.setFromMatrixPosition(c.matrixWorld);aimRay.ray.direction.set(0,0,-1).transformDirection(c.matrixWorld);
+      const hit=aimRay.intersectObjects(panels)[0];aimed=!!hit&&hit.distance<6&&sees(aimRay.ray.origin,hit.point.clone().lerp(aimRay.ray.origin,.05));}
+    const press=aimed||(touched&&!h.wasTouching);h.wasTouching=touched;
+    if(press&&panelWait<=0){panelWait=2;beep(880,.15,.2);startRound(me);}
+  });
+}
+
 /* ---------- caught ---------- */
 const scare=monsterModel();scare.position.set(0,-1.85,-1.1);scare.visible=false;camera.add(scare);
 const clock=new THREE.Clock();
@@ -904,7 +931,7 @@ renderer.setAnimationLoop(()=>{
     else updatePlayer(dt);
     bots.forEach(b=>updateBot(b,dt));updateGold(dt);
     if(game.beast&&game.beast!==me)updateMonster(dt,t);
-    updateGame(dt);
+    updateGame(dt);updatePanels(dt);moveMouth(dt);
   }else{camera.rotation.y=Math.sin(t*.2)*.6;}
   renderer.render(scene,camera);
 });
@@ -932,5 +959,5 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
   navigator.xr.offerSession?.('immersive-vr',OPTS).then(start).catch(()=>{});
 }).catch(fail);
 addEventListener('resize',()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}});
-window.dbg={updateGrab,get pieces(){return pieces},get threads(){return threads},game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
+window.dbg={updatePanels,moveMouth,panels,set voice(v){mic=mic||{getFloatTimeDomainData(){}};micLevel=v},myBody,myBeast,updateGrab,get pieces(){return pieces},get threads(){return threads},game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
 </script></body></html>
