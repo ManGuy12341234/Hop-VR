@@ -12,8 +12,8 @@ input{font-size:20px;padding:12px;width:6em;text-transform:uppercase;border-radi
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
 <div id="ui"><h2>HOP VR</h2>
-<p>Each round you or one of 9 bots is the monster. The longer you go without being picked, the better your chance. Survivors bring 12 gold to the green recycler or last 3 minutes. The monster tags everyone. Push off floor and walls with your hands to move, grip to grab, right stick turns.</p>
-<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
+<p>Each round someone is the monster. Survivors bring 12 gold to the green recycler or last 3 minutes. Push off the floor and walls to move, grip to grab, swing fast to punch, right stick turns. Monster: grab someone, grab a part with your other hand and pull. Hold the left thumbstick down to be the monster.</p>
+<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><label><input id="potato" type="checkbox" style="width:auto"> Potato mode (less lag; reloads the page)</label></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
 <script>
 addEventListener('error',e=>{const l=document.getElementById('load');if(l){l.hidden=false;l.textContent='Something went wrong: '+(e.message||'a file did not download ('+(e.target.src||'check your internet')+')');}},true);
 </script>
@@ -21,16 +21,18 @@ addEventListener('error',e=>{const l=document.getElementById('load');if(l){l.hid
 import * as THREE from 'three';
 import {Reflector} from 'three/addons/objects/Reflector.js';
 const V=THREE.Vector3, rnd=(a,b)=>a+Math.random()*(b-a);
-const renderer=new THREE.WebGLRenderer({antialias:true});
+let POTATO=false;try{POTATO=localStorage.getItem('hopvr-potato')==='1';}catch(e){}
+const renderer=new THREE.WebGLRenderer({antialias:!POTATO});
+if(POTATO){renderer.setPixelRatio(.6);renderer.xr.setFramebufferScaleFactor(.6);renderer.xr.setFoveation(1);}
 renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;
 renderer.xr.setReferenceSpaceType('local-floor');
 document.body.appendChild(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x05060a);
-scene.fog=new THREE.Fog(0x05060a,4,22);
-const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.05,60);
+scene.fog=new THREE.Fog(0x05060a,4,POTATO?15:22);
+const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,.05,POTATO?18:60);
 const rig=new THREE.Group();rig.add(camera);scene.add(rig);camera.position.set(0,1.4,0);
-scene.add(new THREE.HemisphereLight(0x8899bb,0x221a14,1.1));
-const torch=new THREE.PointLight(0xffe2b0,6,9,1.4);camera.add(torch);
+scene.add(new THREE.HemisphereLight(0x8899bb,0x221a14,POTATO?2.4:1.1));
+const torch=new THREE.PointLight(0xffe2b0,6,9,1.4);if(!POTATO)camera.add(torch);
 
 /* ---------- level ---------- */
 const boxes=[];
@@ -60,7 +62,7 @@ const MORE=[[-6,-29,1.3],[9,-30,1.8],[-11,-37,2],[7,-38,1],[-5,-45,1.6],[6,-44,2
 for(const[x,z,s]of MORE)box(x,s/2,z,s,s,s,TRIM);
 // lamps
 for(const[x,z,c]of[[0,1,0x66ff99],[0,-10,0xff5544],[-6,-15,0x99aaff],[6,-7,0xffcc77],[0,-23,0xff5544],[-9,-30,0x99aaff],[0,-36,0xff5544],[9,-44,0xffcc77]]){
-  const l=new THREE.PointLight(c,5,9,1.5);l.position.set(x,3.5,z);scene.add(l);
+  const l=new THREE.PointLight(c,5,9,1.5);l.position.set(x,3.5,z);if(!POTATO)scene.add(l);
   box(x,3.95,z,.5,.08,.5,c,false).material=new THREE.MeshBasicMaterial({color:c});
 }
 // recycler
@@ -80,7 +82,7 @@ let seed=7;const rand=(a,b)=>a+(seed=seed*16807%2147483647)/2147483647*(b-a); //
 const METAL=0x6d747c,STEEL=0x3a3f46,RUST=0x7a4327,WARN=0xc9a227,WOOD=0x8a6a42;
 // floor plates, stains, rubble
 for(let x=-13;x<14;x+=2)for(let z=3;z>-48;z-=2)deco(x,.004,z,1.94,.008,1.94,[0x303236,0x292b2f,0x34332f][Math.floor(rand(0,3))]);
-for(let i=0;i<520;i++){const s=rand(.03,.13);deco(rand(-13.6,13.6),s*.25,rand(-47.6,3.6),s,s*.5,s*rand(.6,1.8),rand(0,1)<.5?0x55524c:0x3d3b38,false,0,rand(0,3));}
+for(let i=0;i<(POTATO?0:520);i++){const s=rand(.03,.13);deco(rand(-13.6,13.6),s*.25,rand(-47.6,3.6),s,s*.5,s*rand(.6,1.8),rand(0,1)<.5?0x55524c:0x3d3b38,false,0,rand(0,3));}
 // ceiling beams, ducts, hanging cables
 for(let z=2;z>-48;z-=3){deco(0,3.87,z,27.6,.24,.22,STEEL);for(let x=-12;x<13;x+=3)deco(x,3.7,z,.1,.1,.3,RUST);}
 for(const x of[-4.5,4.5]){deco(x,3.55,-22,.7,.4,51.4,METAL);for(let z=3;z>-47;z-=2.5)deco(x,3.55,z,.76,.46,.08,STEEL);}
@@ -174,6 +176,7 @@ const cap=(a,b,r1,r2=r1,c=DARK,f=1)=>({a:new V(...a),b:new V(...b),r1,r2,c,f});
 const paint=(a,b,r1,r2)=>({...cap(a,b,r1,r2,CREAM),paint:true});
 // pixel fur: tint the surface in little cubes, sized by each model's "px" value
 function fur(m){
+  if(POTATO)return m;
   m.onBeforeCompile=sh=>{
     sh.vertexShader='attribute float px;varying vec3 vFur;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvFur=position/px+.5;');
     sh.fragmentShader='varying vec3 vFur;\n'+sh.fragmentShader.replace('#include <color_fragment>',
@@ -184,7 +187,7 @@ function fur(m){
 const skin=fur(new THREE.MeshLambertMaterial({vertexColors:true}));
 // smooth skin: blend the shapes into one distance field, then mesh its surface ("surface nets")
 function sculpt(shapes,voxel,cubes){
-  const res=cubes||voxel*.45,blend=voxel*.6,solid=shapes.filter(h=>!h.paint),paints=shapes.filter(h=>h.paint);
+  const res=cubes||voxel*(POTATO?.62:.45),blend=voxel*.6,solid=shapes.filter(h=>!h.paint),paints=shapes.filter(h=>h.paint);
   const dist=(h,x,y,z)=>{
     const ax=h.b.x-h.a.x,ay=h.b.y-h.a.y,az=h.b.z-h.a.z,len=ax*ax+ay*ay+az*az;
     let t=len?((x-h.a.x)*ax+(y-h.a.y)*ay+(z-h.a.z)*az)/len:0;t=t<0?0:t>1?1:t;
@@ -451,10 +454,16 @@ function moveBody(a,delta){
 }
 // targets[i] is where hand i is trying to be; returns how far the body moved
 function stepBody(a,targets,dt){
+  if(a.carried){ // someone is holding this body
+    const d=a.carried.clone().sub(a.head());a.shift(d);a.vel.set(0,0,0);a.history.length=0;a.carry.set(0,0,0);
+    a.hands.forEach((h,i)=>{h.anchor=null;h.swing.subVectors(targets[i],h.prev).divideScalar(dt);h.pos.copy(targets[i]).add(d);h.prev.copy(h.pos);});
+    return;
+  }
   const head=a.head(),move=new V(),start=head.clone();let count=0;
   const was=a.hands.some(h=>h.anchor);
   a.hands.forEach((h,i)=>{
     const target=targets[i];
+    if(a.gone&&a.gone[armKey(h)]){h.anchor=null;h.pos.copy(target);h.prev.copy(target);h.swing.set(0,0,0);return;}
     if(h.anchor){
       const away=target.clone().sub(h.anchor);
       const climbing=h.squeeze&&!h.held;
@@ -504,6 +513,7 @@ function stepBody(a,targets,dt){
     for(const h of a.hands){h.prev.add(d);h.pos.add(d);}
   }
 }
+const armKey=h=>h.side<0?'arm0':'arm1';
 const newBody=()=>({vel:new V(),carry:new V(),history:[],grounded:false});
 const me=Object.assign(newBody(),{hands,head:headPos,shift:d=>{rig.position.add(d);rig.updateMatrixWorld(true);}});
 let turned=false;
@@ -548,8 +558,8 @@ function updateGold(dt){
       const h=g.held;g.m.position.copy(h.pos);g.m.quaternion.copy(h.mesh.quaternion);
       if(!h.squeeze){g.v.copy(h.swing).clampLength(0,6);g.held=null;h.held=null;}
     }else{
-      const h=[...(inPlay(me)?hands:[]),...(net.role==='host'&&inPlay(remote)?remote.hands:[]),...bots.flatMap(b=>inPlay(b)?b.hands:[])].find(h=>h.squeeze&&!h.held&&h.pos.distanceTo(g.m.position)<.25);
-      if(h){g.held=h;h.held=g;h.anchor=null;if(hands.includes(h))beep(660,.08,.1);continue;}
+      const h=survivors().flatMap(a=>a.hands.filter(h=>!a.gone[armKey(h)])).find(h=>h.squeeze&&!h.held&&h.pos.distanceTo(g.m.position)<.25);
+      if(h){g.held=h;h.held=g;h.anchor=null;if(h.owner===me)beep(660,.08,.1);continue;}
       g.v.y-=9.8*dt;
       const{p,n}=sweep(g.m.position,g.m.position.clone().addScaledVector(g.v,dt),.07);
       g.m.position.copy(p);
@@ -599,11 +609,28 @@ function sees(a,b){
   return!boxes.some(x=>ray.intersectBox(x,hitP)&&hitP.distanceTo(a)<d);
 }
 let caughtTime=0,walk=0;
+const jaws={pos:new V(),swing:new V()}; // the AI monster's grip
+function dropVictim(){const a=M.victim;if(!a)return;M.victim=null;a.grabbed=a.carried=null;}
 function updateMonster(dt,t){
   const head=headPos();
   M.grace-=dt;
   const eyes=monster.position.clone();eyes.y=1.9;
-  const prey=survivors().map(a=>a.head()).filter(p=>p.z<=-2&&eyes.distanceTo(p)<10&&sees(eyes,p))
+  if(M.victim){ // holding someone: stand still, then pull
+    const a=M.victim;
+    if(a.grabbed!==jaws){M.victim=null;}
+    else{
+      jaws.pos.set(monster.position.x+Math.sin(monster.rotation.y)*.9,1.25,monster.position.z+Math.cos(monster.rotation.y)*.9);
+      monster.arms.forEach(m=>m.rotation.x=-.9);
+      if((M.holdTime+=dt)>3){
+        const fatal=Math.random()<.55||a.gone.arm0&&a.gone.arm1;
+        const part=fatal?(Math.random()<.5?'head':'half'):a.gone.arm0?'arm1':a.gone.arm1?'arm0':Math.random()<.5?'arm0':'arm1';
+        const q=detach(a,part);q.v.set(rnd(-3,3),3,rnd(-3,3));q.w.set(rnd(-6,6),rnd(-6,6),rnd(-6,6));
+        dropVictim();M.grace=3;M.state='patrol';M.route=[];
+      }
+      return;
+    }
+  }
+  const prey=survivors().filter(a=>!a.grabbed).map(a=>a.head()).filter(p=>p.z<=-2&&eyes.distanceTo(p)<10&&sees(eyes,p))
     .sort((a,b)=>eyes.distanceTo(a)-eyes.distanceTo(b))[0];
   if(M.grace<=0&&prey){
     if(M.state!=='chase')beep(110,.7,.35,'sawtooth');
@@ -633,14 +660,16 @@ function updateMonster(dt,t){
     if(l.positionX){l.positionX.value=head.x;l.positionY.value=head.y;l.positionZ.value=head.z;
       l.forwardX.value=f.x;l.forwardY.value=f.y;l.forwardZ.value=f.z;l.upY.value=1;}}
   if(M.grace<=0)for(const a of survivors()){const p=a.head();
-    if(p.z<-2&&p.y<2.4&&Math.hypot(p.x-monster.position.x,p.z-monster.position.z)<1){tag(a);M.state='patrol';M.route=[];M.grace=2;break;}
+    if(!a.grabbed&&p.z<-2&&p.y<2.4&&Math.hypot(p.x-monster.position.x,p.z-monster.position.z)<1.1){
+      M.victim=a;M.holdTime=0;a.grabbed=jaws;dropGold(a);for(const h of a.hands)letGo(h);beep(70,.6,.4,'sawtooth');break;
+    }
   }
 }
 
 /* ---------- bots ---------- */
 // a bot only decides where its hands go; stepBody moves it exactly the way it moves you
 const botShape=playerModel(false),HOME=[[-4,-1],[-2,-.6],[0,-1],[2,-.6],[4,-1],[-3,1.5],[0,1.6],[3,1.5],[-4.8,2.3]];
-const stuffMat=new THREE.MeshLambertMaterial({color:0xff0000});
+const stuffMat=new THREE.MeshLambertMaterial({color:0xf3efe0});
 // split the toy's body into a top and bottom half so it can come apart
 {const whole=botShape.children[0],g=whole.geometry,p=g.attributes.position,ix=g.index.array;
   const half=top=>{const keep=[];for(let i=0;i<ix.length;i+=3)if(((p.getY(ix[i])+p.getY(ix[i+1])+p.getY(ix[i+2]))/3>=.66)===top)keep.push(ix[i],ix[i+1],ix[i+2]);
@@ -648,37 +677,43 @@ const stuffMat=new THREE.MeshLambertMaterial({color:0xff0000});
     const stuffing=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),stuffMat);stuffing.scale.y=.25;stuffing.position.set(0,.66,.02);m.add(stuffing);return m;};
   const head=botShape.children[1];botShape.remove(whole,head);botShape.add(half(true),head,half(false));}
 const protoHand=[hand(-1),hand(1)],protoArm=[limb(.09,.075),limb(.075,.08)];protoArm.forEach(a=>scene.remove(a));
-const bots=HOME.map((home,i)=>{
+const allBots=HOME.map((home,i)=>{
   const body=new THREE.Group(),mesh=botShape.clone();mesh.position.y=-1.02;body.add(mesh);scene.add(body);
   const b=Object.assign(newBody(),{home,body,pos:new V(),dead:0,yaw:Math.PI,phase:i*.3,route:[],think:0,stuck:0,tries:0,chasing:0,mark:new V(),
-    upper:mesh.children[0],headMesh:mesh.children[1],lower:mesh.children[2],gone:{},grabbed:null,since:0,head(){return this.pos.clone();},shift(d){this.pos.add(d);}});
+    upper:mesh.children[0],headMesh:mesh.children[1],lower:mesh.children[2],gone:{},dead:false,grabbed:null,since:0,pid:i,head(){return this.pos.clone();},shift(d){this.pos.add(d);}});
   b.hands=[-1,1].map(side=>{const m=protoHand[side<0?0:1].clone();scene.add(m);return{side,mesh:m,pos:new V(),prev:new V(),anchor:null,n:null,squeeze:false,held:null,swing:new V(),bend:[0,0,0]};});
+  for(const h of b.hands)h.owner=b;
   for(const h of b.hands)h.arm=protoArm.map(a=>{const c=a.clone();scene.add(c);return c;});
-  spawnBot(b);return b;
+  return b;
 });
+// how many bots are in the game (the code maker decides; fewer in potato mode)
+const bots=[];
+function setBots(n){bots.length=0;bots.push(...allBots.slice(0,n));allBots.forEach((b,i)=>{if(i>=n){b.dead=true;drawActor(b);}});}
 // closest waypoint that isn't on the far side of a wall
 function seen(p){
   const a=new V(p.x,1,p.z),order=nodes.map((n,i)=>[Math.hypot(n.x-p.x,n.z-p.z),i]).sort((x,y)=>x[0]-y[0]);
   return(order.find(([,i])=>sees(a,new V(nodes[i].x,1,nodes[i].z)))||order[0])[1];
 }
 function spawnBot(b){
-  b.grabbed=null;b.gone={};b.upper.visible=b.lower.visible=b.headMesh.visible=true;
-  b.body.visible=true;b.body.rotation.z=0;b.pos.set(b.home[0],.75,b.home[1]);b.vel.set(0,0,0);b.carry.set(0,0,0);b.history.length=0;b.dead=0;b.route=[];b.stuck=0;b.tries=0;b.chasing=0;b.mark.copy(b.pos);b.goal=b.skip=null;
-  b.out=false;
-  for(const h of b.hands){h.held=null;h.anchor=null;h.squeeze=false;h.pos.copy(b.pos).add(new V(h.side*.35,-.5,0));h.prev.copy(h.pos);h.mesh.visible=h.arm[0].visible=h.arm[1].visible=true;}
+  b.grabbed=b.carried=null;b.gone={};b.dead=false;b.body.rotation.set(0,0,0);b.pos.set(b.home[0],.75,b.home[1]);b.vel.set(0,0,0);b.carry.set(0,0,0);b.history.length=0;b.route=[];b.stuck=0;b.tries=0;b.chasing=0;b.mark.copy(b.pos);b.goal=b.skip=null;b.net=null;
+  for(const h of b.hands){h.held=null;h.anchor=null;h.squeeze=false;h.pos.copy(b.pos).add(new V(h.side*.35,-.5,0));h.prev.copy(h.pos);}
+  drawActor(b);
 }
-function kill(b){
-  b.dead=1;beep(200,.5,.3,'sawtooth');
-  for(const h of b.hands){if(h.held){h.held.held=null;h.held=null;}h.anchor=null;h.squeeze=false;h.mesh.visible=h.arm[0].visible=h.arm[1].visible=false;}
+// show a character with whatever parts it still has
+function drawActor(a){
+  const alive=!a.dead,shown=alive&&a!==game?.beast;
+  a.body.visible=shown;a.upper.visible=true;a.headMesh.visible=!a.gone.head;a.lower.visible=!a.gone.half;
+  a.body.position.copy(a.pos);a.body.rotation.y=a.yaw;
+  for(const h of a.hands){const on=shown&&!a.gone[armKey(h)];h.mesh.visible=h.arm[0].visible=h.arm[1].visible=on;if(on)h.mesh.position.copy(h.pos);}
+  if(shown)updateArms(a,a.yaw);
+  for(const h of a.hands)if(a.gone[armKey(h)])h.arm[0].visible=h.arm[1].visible=false;
 }
+// arms of a carried body dangle
+function dangle(a){for(const h of a.hands){h.pos.copy(a.pos).add(new V(h.side*.35,-.7,0).applyAxisAngle(new V(0,1,0),a.yaw));h.prev.copy(h.pos);h.mesh.rotation.set(0,a.yaw+Math.PI,0);}}
 function updateBot(b,dt){
-  if(b===game.beast||b.grabbed)return;
-  if(b.dead){ // falls over and is out until the next round
-    if(b.dead>0){b.body.rotation.z=Math.min(1.5,b.body.rotation.z+dt*5);b.body.position.y=Math.max(.2,b.body.position.y-dt*2);
-      b.dead-=dt;if(b.dead<=0){b.body.visible=false;b.dead=-1;}}
-    return;
-  }
-  const carrying=b.hands.find(h=>h.held),flat=(a,c)=>Math.hypot(a.x-c.x,a.z-c.z);
+  if(b===game.beast||b.dead){drawActor(b);return;}
+  if(b.grabbed){dangle(b);b.headMesh.rotation.y=Math.sin(performance.now()*.014)*.5;drawActor(b);return;}
+  const carrying=b.hands.find(h=>h.held&&h.held!=='toy'),flat=(a,c)=>Math.hypot(a.x-c.x,a.z-c.z);
   // pick what to go for: the recycler when carrying, otherwise the closest loose gold
   b.think-=dt;b.chasing+=dt;
   if(b.think<=0||(b.goal&&b.goal.held)){
@@ -719,24 +754,24 @@ function updateBot(b,dt){
   else if(b.goal&&flat(b.goal.m.position,b.pos)<1.1){R.squeeze=true;targets[1].copy(b.goal.m.position);}
   else R.squeeze=false;
   stepBody(b,targets,dt);
+  if(b.gone.arm0&&b.gone.arm1){for(const h of b.hands)h.mesh.visible=false;drawActor(b);return;} // no arms, no moving
   // barely moved for a while: hop and plan again
   b.stuck+=dt;
   if(b.stuck>3){
     if(flat(b.pos,b.mark)<1){b.route=[];b.vel.x+=rnd(-2,2);b.vel.z+=rnd(-2,2);b.vel.y=3;b.tries++;}else b.tries=0;
     b.mark.copy(b.pos);b.stuck=0;
   }
-  if(b.tries>3||b.pos.y<-2)spawnBot(b);
-  b.body.position.copy(b.pos);b.body.rotation.y=b.yaw;
+  if(b.tries>3||b.pos.y<-2){const lost=b.gone;spawnBot(b);b.gone=lost;} // unstick without regrowing anything
   // the head turns toward whatever the bot is after
   const turn=Math.atan2(aim.x-b.pos.x,aim.z-b.pos.z)-b.yaw;
   b.headMesh.rotation.y=THREE.MathUtils.clamp(Math.atan2(Math.sin(turn),Math.cos(turn)),-1.1,1.1);
-  for(const h of b.hands){h.mesh.position.copy(h.pos);h.mesh.rotation.set(0,b.yaw+Math.PI,0);}
-  updateArms(b,b.yaw);
+  for(const h of b.hands)h.mesh.rotation.set(0,b.yaw+Math.PI,0);
+  drawActor(b);
 }
 
 /* ---------- mirror ---------- */
 const mirror=new Reflector(new THREE.PlaneGeometry(3.4,2.8),{textureWidth:1024,textureHeight:1024,color:0xbbbbbb});
-mirror.position.set(-2.5,1.45,3.77);mirror.rotation.y=Math.PI;scene.add(mirror);
+mirror.position.set(-2.5,1.45,3.77);mirror.rotation.y=Math.PI;if(!POTATO)scene.add(mirror);
 for(const[x,y,w,h]of[[0,1.45,3.6,.1],[0,-1.45,3.6,.1],[1.75,0,.1,2.8],[-1.75,0,.1,2.8]])box(-2.5+x,1.45+y,3.76,w,h,.08,TRIM,false);
 // your own body: only drawn in the reflection, so it never blocks your view
 const myBody=botShape.clone(),myBeast=monsterModel();
@@ -762,78 +797,159 @@ mirror.onBeforeRender=(...args)=>{
 };
 
 /* ---------- grab and pull apart (plush toys: stuffing, no blood) ---------- */
-const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xff0000});
-let pieces=[],puffs=[],threads=[];
-function puff(at,n=25){for(let i=0;i<n;i++){const m=new THREE.Mesh(puffGeo,puffMat);m.position.copy(at);scene.add(m);
+const puffGeo=new THREE.BoxGeometry(.06,.06,.06),puffMat=new THREE.MeshBasicMaterial({color:0xf6f2e4});
+let pieces=[],puffs=[],pieceId=0;
+function puff(at,n=25){for(let i=0;i<(POTATO?n>>2:n);i++){const m=new THREE.Mesh(puffGeo,puffMat);m.position.copy(at);scene.add(m);
   puffs.push({m,v:new V(rnd(-1.5,1.5),rnd(.2,2.5),rnd(-1.5,1.5)),life:rnd(.6,1.6)});}}
-function clearFluff(){for(const o of[...pieces.map(q=>q.g),...puffs.map(q=>q.m),...threads.flatMap(t=>t.lines)])scene.remove(o);pieces=[];puffs=[];threads=[];
-  for(const h of[...hands,...remote.hands]){h.bot=null;h.piece=null;h.pull=null;h.tried=false;if(h.held==='toy')h.held=null;}}
-// where each part can be taken hold of, relative to the toy's head
-const SPOTS={head:[0,.05,0],armL:[-.25,-.32,0],armR:[.25,-.32,0],half:[0,-.55,0]};
-const spot=(b,k)=>new V(...SPOTS[k]).applyAxisAngle(new V(0,1,0),b.yaw).add(b.pos);
-function detach(b,part,h){
-  const g=new THREE.Group();g.position.copy(spot(b,part));scene.add(g);
-  b.body.updateMatrixWorld(true);
-  const take=o=>{o.updateMatrixWorld(true);const c=o.clone();o.matrixWorld.decompose(c.position,c.quaternion,c.scale);g.attach(c);o.visible=false;};
-  if(part==='head')take(b.headMesh);
-  else if(part==='half')take(b.lower);
-  else{const bh=b.hands[part==='armL'?1:0];for(const o of[...bh.arm,bh.mesh])take(o);} // the toy's left is on screen-right
-  b.gone[part]=true;
-  const piece={g,v:new V(),held:h};pieces.push(piece);h.piece=piece;h.held='toy';
-  const lines=Array.from({length:9},()=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),puffMat);scene.add(m);return m;});
-  threads.push({b,part,piece,lines,jitter:lines.map(()=>new V(rnd(-.09,.09),rnd(-.06,.06),rnd(-.09,.09)))});
-  puff(g.position);beep(180,.2,.3,'triangle');
+function clearFluff(){
+  for(const q of pieces){scene.remove(q.mesh);q.lines?.forEach(m=>scene.remove(m));}
+  for(const q of puffs)scene.remove(q.m);pieces=[];puffs=[];
+  for(const a of everyone)for(const h of a.hands){h.hold=h.piece=h.pull=null;if(h.held==='toy')h.held=null;}
 }
-function updateGrab(dt,hands){
-  const ready=game.time<ROUND-HEAD_START;
-  for(const h of hands){
-    if(!h.squeeze){
-      if(h.bot){h.bot.grabbed=null;h.bot=null;}
-      if(h.piece){h.piece.v.copy(h.swing).clampLength(0,7);h.piece.held=null;h.piece=null;}
-      if(h.held==='toy')h.held=null;h.tried=false;continue;
-    }
-    if(h.held||h.tried||!ready)continue;
-    // the other hand is already holding a toy: take hold of a part and pull
-    const other=hands.find(o=>o!==h&&o.bot);
-    if(other){
-      const b=other.bot,part=Object.keys(SPOTS).filter(k=>!b.gone[k]).sort((x,y)=>spot(b,x).distanceTo(h.pos)-spot(b,y).distanceTo(h.pos))[0];
-      if(part&&spot(b,part).distanceTo(h.pos)<.6){h.tried=true;h.pull={b,part,from:h.pos.distanceTo(other.pos)};h.held='toy';}
-      continue;
-    }
-    const b=bots.find(b=>b!==game.beast&&!b.grabbed&&b.body.visible&&(h.pos.distanceTo(b.pos)<.65||h.pos.distanceTo(spot(b,'half'))<.6));
-    if(b){h.bot=b;b.grabbed=h;h.held='toy';h.anchor=null;b.dead=b.dead||1;b.out=true;dropGold(b);beep(500,.15,.25,'sine');}
+/* a loose part: 'head', 'lower', 'arm', or 'corpse' (whatever was left of someone) */
+const RADIUS={head:.2,lower:.18,arm:.1,corpse:.22};
+function makePiece(part,gone,side){
+  const g=new THREE.Group(),add=(o,y)=>{const c=o.clone();c.visible=true;c.position.set(0,y,0);c.rotation.set(0,0,0);g.add(c);return c;};
+  const arm=(sd,x,y)=>{const a=new THREE.Group();a.position.set(x,y,0);g.add(a);
+    const pts=[new V(0,0,0),new V(sd*.08,-.28,.03),new V(sd*.1,-.56,.1)];
+    protoArm.forEach((pr,i)=>{const c=pr.clone();c.visible=true;span(c,pts[i],pts[i+1]);a.add(c);});
+    const m=protoHand[sd<0?0:1].clone();m.visible=true;m.position.copy(pts[2]);m.scale.setScalar(1.3);a.add(m);return a;};
+  if(part==='head')add(botShape.children[1],0);
+  else if(part==='lower')add(botShape.children[2],-.55);
+  else if(part==='arm')arm(side,0,.28);
+  else{add(botShape.children[0],-1.02+.3);if(!gone.head)add(botShape.children[1],.3);if(!gone.half)add(botShape.children[2],-1.02+.3);
+    if(!gone.arm0)arm(-1,-.17,0);if(!gone.arm1)arm(1,.17,0);}
+  scene.add(g);return g;
+}
+function addPiece(part,a,side,at,n){
+  const q={n:n??++pieceId,part,from:a.pid,side,gone:{...a.gone},mesh:makePiece(part,a.gone,side),v:new V(),w:new V(),held:null,snapped:part==='corpse'};
+  q.mesh.position.copy(at);q.mesh.rotation.y=a.yaw;pieces.push(q);return q;
+}
+// where each part can be taken hold of
+function spot(a,k){
+  if(k==='head')return new V(a.pos.x,a.pos.y+.05,a.pos.z);
+  if(k==='half')return new V(a.pos.x,a.pos.y-.45,a.pos.z);
+  const h=a.hands.find(h=>armKey(h)===k);return a.pos.clone().add(new V(0,-.3,0)).lerp(h.pos,.4);
+}
+const PARTS=['head','half','arm0','arm1'];
+function kill(a){
+  if(a.dead)return;dropGold(a);a.dead=true;a.grabbed=a.carried=null;
+  for(const h of a.hands){release(h);h.anchor=null;}
+  if(a===me){caughtTime=1.5;beep(70,1.2,.5,'sawtooth');beep(1500,.8,.25,'sawtooth');}
+  else beep(200,.5,.3,'sawtooth');
+}
+// a part comes away from someone; returns the loose piece
+function detach(a,part){
+  const at=spot(a,part),side=part==='arm0'?-1:1;
+  for(const g of gold)if(g.held&&a.hands.includes(g.held)&&armKey(g.held)===part){g.held.held=null;g.held=null;}
+  for(const h of a.hands)if(armKey(h)===part)release(h);
+  a.gone[part]=true;
+  const q=addPiece(part==='half'?'lower':part.startsWith('arm')?'arm':part,a,side,at);
+  puff(at);beep(180,.2,.3,'triangle');
+  if(part==='head'||part==='half'){ // that is the end of them; the rest becomes a loose body
+    const holder=a.grabbed,body=addPiece('corpse',a,1,new V(a.pos.x,a.pos.y-.3,a.pos.z));
+    if(holder){holder.hold=null;holder.piece=body;holder.held='toy';body.held=holder;}
+    kill(a);
   }
-  // a part comes off once your hands have moved far enough apart
-  for(const h of hands)if(h.pull){
-    const other=hands.find(o=>o!==h&&o.bot===h.pull.b);
-    if(!h.squeeze||!other){h.pull=null;if(h.held==='toy'&&!h.piece)h.held=null;}
-    else if(h.pos.distanceTo(other.pos)>h.pull.from+.25){const{b,part}=h.pull;h.pull=null;detach(b,part,h);}
+  return q;
+}
+function letGo(h){ // drop a held person
+  const a=h.hold;if(!a)return;h.hold=null;if(h.held==='toy')h.held=null;
+  a.grabbed=a.carried=null;const v=h.swing.clone().clampLength(0,7);
+  if(a.peer)a.peer.kick=v;else a.vel.copy(v);
+}
+function release(h){
+  letGo(h);h.pull=null;
+  if(h.piece){const q=h.piece;h.piece=null;q.held=null;q.v.copy(h.swing).clampLength(0,8);q.w.set(rnd(-1,1),rnd(-1,1),rnd(-1,1)).multiplyScalar(2+q.v.length()*2);}
+  if(h.held==='toy')h.held=null;
+}
+const players=()=>everyone.filter(a=>!bots.includes(a));
+// only the code maker (or a solo player) runs this
+function updateToys(dt){
+  const ready=game.time<ROUND-HEAD_START,beast=game.beast;
+  for(const p of players()){
+    if(p.dead)continue;
+    for(const h of p.hands){
+      h.cool=(h.cool||0)-dt;
+      if(p.gone[armKey(h)])continue;
+      punch(h,p);
+      if(!h.squeeze){release(h);continue;}
+      if(h.held||h.pull)continue;
+      if(p===beast&&ready){
+        const other=p.hands.find(o=>o!==h&&o.hold);
+        if(other){ // the other hand has them: take hold of a part and pull
+          const a=other.hold,near=PARTS.filter(k=>!a.gone[k]).map(k=>[spot(a,k).distanceTo(h.pos),k]).sort((x,y)=>x[0]-y[0])[0];
+          if(near&&near[0]<.65){h.pull={a,part:near[1],from:h.pos.distanceTo(other.pos)};h.held='toy';}
+          continue;
+        }
+        const a=survivors().find(a=>!a.grabbed&&(h.pos.distanceTo(a.pos)<.65||h.pos.distanceTo(spot(a,'half'))<.6));
+        if(a){h.hold=a;a.grabbed=h;h.held='toy';h.anchor=null;dropGold(a);beep(500,.15,.25,'sine');continue;}
+      }
+      const q=pieces.find(q=>!q.held&&q.mesh.position.distanceTo(h.pos)<RADIUS[q.part]+.22);
+      if(q){q.held=h;h.piece=q;h.held='toy';h.anchor=null;beep(400,.08,.1,'sine');}
+    }
+    for(const h of p.hands)if(h.pull){
+      const {a,part,from}=h.pull,other=p.hands.find(o=>o!==h&&o.hold===a);
+      if(!h.squeeze||!other){h.pull=null;h.held=null;}
+      else if(h.pos.distanceTo(other.pos)>from+.25){h.pull=null;const q=detach(a,part);q.held=h;h.piece=q;h.held='toy';}
+    }
   }
-  for(const b of bots){
-    if(!b.grabbed)continue;
-    b.pos.copy(b.grabbed.pos).y+=.25;b.body.position.copy(b.pos);b.body.rotation.z=0;
-    b.headMesh.rotation.y=Math.sin(clock.elapsedTime*14)*.5; // shakes its head while held
-    b.hands.forEach((bh,i)=>{if(b.gone[i?'armL':'armR'])return;bh.pos.copy(b.pos).add(new V(bh.side*.35,-.7,0).applyAxisAngle(new V(0,1,0),b.yaw));bh.mesh.position.copy(bh.pos);});
-    updateArms(b,b.yaw);
-    for(const k in b.gone)if(k!=='head')b.hands.forEach((bh,i)=>{if(k===(i?'armL':'armR'))for(const o of[...bh.arm,bh.mesh])o.visible=false;});
+  // carried people go with the hand that has them
+  for(const a of everyone){
+    if(!a.grabbed){a.carried=null;continue;}
+    const at=a.grabbed.pos.clone();at.y+=.25;a.carried=at;
+    if(!a.peer&&a!==me)a.pos.copy(at);
   }
 }
+// a fast hand knocks people and parts about, and can make someone let go
+function punch(h,owner){
+  if(h.cool>0||h.swing.length()<2.2||h.held||owner.carried&&!game.beast)return;
+  const push=h.swing.clone().clampLength(0,6).multiplyScalar(.7);push.y=Math.max(push.y,0)+1.2;
+  for(const a of everyone){
+    if(a===owner||a.dead||a===game.beast&&bots.includes(a))continue;
+    if(h.pos.distanceTo(a.pos)>.38&&h.pos.distanceTo(spot(a,'half'))>.38)continue;
+    h.cool=.5;beep(120,.1,.35,'triangle');puff(h.pos,4);
+    for(const o of a.hands)letGo(o);
+    if(a.peer)a.peer.kick=push;else a.vel.add(push);
+    return;
+  }
+  if(bots.includes(game.beast)&&Math.hypot(h.pos.x-monster.position.x,h.pos.z-monster.position.z)<.8&&h.pos.y<2.4){
+    h.cool=.5;beep(90,.15,.4,'triangle');dropVictim();M.grace=Math.max(M.grace,1.5);return;
+  }
+  const q=pieces.find(q=>!q.held&&q.mesh.position.distanceTo(h.pos)<RADIUS[q.part]+.15);
+  if(q){h.cool=.3;q.v.copy(push);q.w.set(rnd(-6,6),rnd(-6,6),rnd(-6,6));}
+}
+// loose parts fall, bounce and roll
+const spinQ=new THREE.Quaternion();
+function movePieces(dt){
+  for(const q of pieces){
+    const m=q.mesh;
+    if(q.held){m.position.copy(q.held.pos);q.w.multiplyScalar(0);continue;}
+    q.v.y-=9.8*dt;
+    const{p,n}=sweep(m.position,m.position.clone().addScaledVector(q.v,dt),RADIUS[q.part]);m.position.copy(p);
+    if(n){const into=q.v.dot(n);if(into<0)q.v.addScaledVector(n,-into*(into<-1.5?1.35:1));
+      q.v.multiplyScalar(Math.exp(-4*dt));q.w.set(q.v.z,q.w.y*.5,-q.v.x).multiplyScalar(1/RADIUS[q.part]*.6);}
+    const turn=q.w.length();if(turn>.05)m.quaternion.premultiply(spinQ.setFromAxisAngle(q.w.clone().divideScalar(turn),turn*dt));
+    if(m.position.y<-3)m.position.set(0,1,0);
+  }
+}
+// the "cheese pull": sagging strands of stuffing that thin out and snap, drawn by every player
 function updateFluff(dt){
   for(const q of pieces){
-    if(q.held)q.g.position.copy(q.held.pos);
-    else if(q.g.position.y>.15){q.v.y-=9.8*dt;const{p,n}=sweep(q.g.position,q.g.position.clone().addScaledVector(q.v,dt),.12);q.g.position.copy(p);if(n)q.v.multiplyScalar(.3);}
-  }
-  // the "cheese pull": sagging strands of stuffing that thin out and snap
-  threads=threads.filter(t=>{
-    const a=spot(t.b,t.part),c=t.piece.g.position;if(t.part==='head')a.y-=.3; // strands start at the neck
-    const d=a.distanceTo(c);
-    if(d>1.3){t.lines.forEach(m=>scene.remove(m));puff(a.lerp(c,.5),12);return false;}
-    t.lines.forEach((m,i)=>{
-      const j=Math.floor(i/3),u=i%3,off=t.jitter[j*3],at=v=>a.clone().lerp(c,v).addScaledVector(off,1-Math.abs(v*2-1)*.5).add(new V(0,-Math.sin(v*Math.PI)*.12,0));
+    if(q.snapped)continue;
+    const owner=actorOf(q.from),body=pieces.find(o=>o.part==='corpse'&&o.from===q.from);
+    if(!owner){q.snapped=true;continue;}
+    const a=body?body.mesh.position.clone():owner.pos.clone();
+    if(q.part==='lower')a.y-=body?.1:.4;else if(q.part==='head')a.y+=body?.2:-.25;else a.y+=body?0:-.3;
+    const c=q.mesh.position,d=a.distanceTo(c);
+    if(!q.lines){q.lines=Array.from({length:9},()=>{const m=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),puffMat);scene.add(m);return m;});
+      q.jitter=q.lines.map(()=>new V(rnd(-.09,.09),rnd(-.06,.06),rnd(-.09,.09)));}
+    if(d>1.3){q.lines.forEach(m=>scene.remove(m));q.lines=null;q.snapped=true;puff(a.lerp(c,.5),12);continue;}
+    q.lines.forEach((m,i)=>{
+      const j=Math.floor(i/3),u=i%3,off=q.jitter[j*3],at=v=>a.clone().lerp(c,v).addScaledVector(off,1-Math.abs(v*2-1)*.5).add(new V(0,-Math.sin(v*Math.PI)*.12,0));
       const x=at(u/3),y=at((u+1)/3),thick=Math.max(.004,.035*(1-d/1.3))*(u===1?.6:1);
       m.position.copy(x).add(y).multiplyScalar(.5);m.lookAt(y);m.scale.set(thick,thick,x.distanceTo(y));});
-    return true;
-  });
+  }
   puffs=puffs.filter(q=>{q.life-=dt;q.v.y-=4*dt;q.v.multiplyScalar(1-dt*1.5);q.m.position.addScaledVector(q.v,dt);
     if(q.m.position.y<.03){q.m.position.y=.03;q.v.set(0,0,0);}
     if(q.life>0)return true;scene.remove(q.m);return false;});
@@ -841,12 +957,13 @@ function updateFluff(dt){
 
 /* ---------- rounds ---------- */
 const ROUND=180,QUOTA=12,HEAD_START=8;
-me.since=0;me.out=false;
-const everyone=[me,...bots];
-const game={beast:null,time:0,over:0,result:'',started:false,tick:0,round:0,odds:0};
-const net={role:'solo',conn:null,send:0};
-const inPlay=a=>a!==game.beast&&!a.out&&!a.dead;
-const survivors=()=>everyone.filter(inPlay);
+Object.assign(me,{since:0,dead:false,gone:{},grabbed:null,carried:null,pid:'h',pos:new V(),yaw:0});
+for(const h of hands)h.owner=me;
+const everyone=[me];
+const game={beast:null,time:0,over:0,result:'',started:false,tick:0,round:0};
+const net={role:'solo',live:false,heard:0};
+const survivors=()=>everyone.filter(a=>a!==game.beast&&!a.dead);
+const actorOf=id=>everyone.find(a=>a.pid===id)||allBots[id];
 const beastPos=()=>!game.beast?null:bots.includes(game.beast)?monster.position:game.beast.head();
 // more players means a smaller share; every round you are passed over adds a ticket
 const chance=a=>(1+a.since)/everyone.reduce((t,o)=>t+1+o.since,0);
@@ -864,45 +981,41 @@ function movePlayer(x,z){
   me.vel.set(0,0,0);me.carry.set(0,0,0);me.history.length=0;for(const h of hands){h.anchor=null;h.pos.copy(h.grip.getWorldPosition(new V()));h.prev.copy(h.pos);}
 }
 function dropGold(a){for(const g of gold)if(g.held&&a.hands.includes(g.held)){g.held.held=null;g.held=null;}}
+function regroup(){everyone.length=0;everyone.push(me,...remotes(),...bots);}
 function startRound(force){
   if(net.role==='guest')return;
+  setBots(POTATO?4:9);regroup();
   game.started=true;game.over=0;game.time=ROUND;score=0;game.round++;
-  game.beast=null;me.out=false;for(const a of everyone){a.out=false;dropGold(a);}
-  bots.forEach(spawnBot);gold.forEach(g=>g.held=null);gold.forEach(respawn);
+  game.beast=null;for(const a of everyone){a.gone={};a.dead=false;a.grabbed=a.carried=null;dropGold(a);}
+  clearFluff();bots.forEach(spawnBot);gold.forEach(g=>g.held=null);gold.forEach(respawn);
   applyRound(force??pickBeast());
 }
 function applyRound(beast){
-  clearFluff();caughtTime=0;scare.visible=false;game.beast=beast;
+  caughtTime=0;scare.visible=false;game.beast=beast;
   const mine=beast===me,aBot=bots.includes(beast);
   me.boost=mine?1.25:1;me.size=mine?1.7:1;me.drop=mine?1.6:0;rig.scale.setScalar(me.size);
   for(const h of hands){h.mesh.scale.setScalar(mine?2.6:1.3);h.held=null;}
-  if(mine)movePlayer(0,-45);else movePlayer(net.role==='guest'?1.2:0,0);
-  monster.visible=aBot;
-  if(aBot){place();M.grace=HEAD_START;beast.body.visible=false;for(const h of beast.hands)h.mesh.visible=h.arm[0].visible=h.arm[1].visible=false;}
-  announce(mine?'YOU ARE THE':'SURVIVE!',mine?'MONSTER':beast===remote?'Your friend is it':'A bot is the monster',mine?'Grab with grip':`Bank ${QUOTA} gold`);
+  if(mine)movePlayer(0,-45);else movePlayer(net.role==='guest'?rnd(-2,2):0,0);
+  monster.visible=aBot;M.victim=null;
+  if(aBot){place();M.grace=HEAD_START;drawActor(beast);}
+  announce(mine?'YOU ARE THE':'SURVIVE!',mine?'MONSTER':aBot?'A bot is the monster':'A player is the monster',mine?'Grab with grip':`Bank ${QUOTA} gold`);
   drawBoards();
 }
 function endRound(result){game.over=7;game.result=result;announce(result,'Next round soon');drawBoards();}
-function tag(a){
-  dropGold(a);
-  if(a===me){me.out=true;caughtTime=1.5;beep(70,1.2,.5,'sawtooth');beep(1500,.8,.25,'sawtooth');}
-  else if(a===remote){a.out=true;net.conn?.send({t:'caught'});}
-  else kill(a);
-}
 function drawBoards(){
-  const role=game.beast===me?'You: MONSTER':me.out?'You: caught':'You: survivor';
+  const role=game.beast===me?'You: MONSTER':me.dead?'You: caught':'You: survivor';
   const left=`${Math.max(0,Math.ceil(game.time))}s  alive ${survivors().length}`;
-  const odds=`Monster chance ${Math.round((net.role==='guest'?game.odds:chance(me))*100)}%`;
+  const odds=`Monster chance ${Math.round(chance(me)*100)}%`;
   board.write(game.over?game.result:role,`Gold ${score}/${QUOTA}  ${left}`,odds);
   wrist.write(role,`${score}/${QUOTA}  ${left}`,odds);
 }
 function updateGame(dt){
   if(!game.started)startRound();
   if(bannerTime>0){bannerTime-=dt;banner.visible=bannerTime>0;}
-  if(game.over){game.over-=dt;if(game.over<=0)startRound();return;}
+  if(game.over){game.over-=dt;if(game.over<=0)startRound();}
+  updateToys(dt);movePieces(dt);updateFluff(dt);
+  if(game.over)return;
   game.time-=dt;
-  if(game.beast&&!bots.includes(game.beast))updateGrab(dt,game.beast.hands);
-  updateFluff(dt);
   if(!survivors().length)endRound('MONSTER WINS');
   else if(score>=QUOTA||game.time<=0)endRound('SURVIVORS WIN');
   else if((game.tick-=dt)<=0){game.tick=.5;drawBoards();}
@@ -911,9 +1024,13 @@ function updateGame(dt){
 /* ---------- test panel: touch it, or point and pull the trigger ---------- */
 const panels=[[.55,1.3,3.74,Math.PI],[0,1.6,-47.66,0]].map(([x,y,z,turn])=>{
   const m=label(1,.5);m.position.set(x,y,z);m.rotation.y=turn;m.write('TEST','BE THE MONSTER','touch or trigger');scene.add(m);return m;});
-const aimRay=new THREE.Raycaster();let panelWait=0;
+const aimRay=new THREE.Raycaster();let panelWait=0,stickHeld=0;
 function updatePanels(dt){
   panelWait-=dt;
+  // shortcut: hold the left thumbstick down for one second
+  const stick=!!hands.find(h=>h.side===-1)?.gp?.buttons[3]?.pressed;
+  stickHeld=stick?stickHeld+dt:0;
+  if(stickHeld>=1&&stickHeld-dt<1){beep(880,.15,.2);wantMonster();}
   hands.forEach((h,i)=>{
     const trigger=!!h.gp?.buttons[0]?.pressed,clicked=trigger&&!h.wasTrigger;h.wasTrigger=trigger;
     const touched=panels.some(m=>{const q=m.worldToLocal(h.pos.clone());return Math.abs(q.x)<.5&&Math.abs(q.y)<.25&&q.z>-.05&&q.z<.2;});
@@ -928,94 +1045,110 @@ function updatePanels(dt){
 
 /* ---------- caught ---------- */
 const scare=monsterModel();scare.position.set(0,-1.85,-1.1);scare.visible=false;camera.add(scare);
-/* ---------- your friend ---------- */
-const remoteBody=botShape.clone(),remoteBeast=monsterModel();remoteBeast.arms.forEach(a=>a.visible=false);remoteBeast.scale.setScalar(.95);
-const remote={since:0,out:false,dead:0,size:1,yaw:Math.PI,pos:new V(0,.75,1),q:new THREE.Quaternion(),talk:0,boost:1,head(){return this.pos.clone();}};
-remote.hands=[-1,1].map(side=>{const m=protoHand[side<0?0:1].clone();scene.add(m);return{side,mesh:m,pos:new V(),swing:new V(),anchor:null,squeeze:false,held:null,arm:protoArm.map(a=>{const c=a.clone();scene.add(c);return c;})};});
-for(const m of[remoteBody,remoteBeast]){m.head=m===remoteBody?m.children[1]:m.head;m.head.rotation.order='YXZ';scene.add(m);}
-function drawRemote(){
-  const on=!!net.conn,beast=game.beast===remote,m=beast?remoteBeast:remoteBody;
-  remoteBody.visible=on&&!beast;remoteBeast.visible=on&&beast;
-  for(const h of remote.hands)h.mesh.visible=h.arm[0].visible=h.arm[1].visible=on;
-  if(!on)return;
-  remote.size=beast?1.7:1;
-  m.position.set(remote.pos.x,remote.pos.y-(beast?1.9:1.02),remote.pos.z);m.rotation.y=remote.yaw;
-  m.head.quaternion.copy(m.quaternion).invert().multiply(remote.q).multiply(FLIP);
-  if(!beast)m.getObjectByName('mouth').scale.y=.017+.04*remote.talk;
-  for(const h of remote.hands){h.mesh.position.copy(h.pos);h.mesh.scale.setScalar(beast?2.6:1.3);}
-  updateArms(remote,remote.yaw);
+/* ---------- other players ---------- */
+const peers=new Map(); // id -> their character
+const remotes=()=>[...peers.values()].map(p=>p.actor);
+const MAX_PLAYERS=8;
+function addPeer(id){
+  if(peers.has(id))return peers.get(id);
+  const body=new THREE.Group(),mesh=botShape.clone();mesh.position.y=-1.02;body.add(mesh);scene.add(body);
+  const beast=monsterModel();beast.arms.forEach(a=>a.visible=false);beast.scale.setScalar(.95);beast.head.rotation.order=mesh.children[1].rotation.order='YXZ';scene.add(beast);
+  const a={pid:id,body,beast,upper:mesh.children[0],headMesh:mesh.children[1],lower:mesh.children[2],gone:{},dead:false,grabbed:null,carried:null,since:0,size:1,yaw:Math.PI,pos:new V(0,.75,1),vel:new V(),q:new THREE.Quaternion(),talk:0,head(){return this.pos.clone();}};
+  a.hands=[-1,1].map(side=>{const m=protoHand[side<0?0:1].clone();scene.add(m);return{side,owner:a,mesh:m,pos:new V(),swing:new V(),anchor:null,squeeze:false,held:null,arm:protoArm.map(x=>{const c=x.clone();scene.add(c);return c;})};});
+  const p={actor:a,heard:Date.now(),kick:null};a.peer=p;peers.set(id,p);return p;
 }
+function removePeer(id){
+  const p=peers.get(id);if(!p)return;const a=p.actor;
+  for(const h of a.hands)release(h);dropGold(a);if(M.victim===a)M.victim=null;
+  scene.remove(a.body,a.beast,...a.hands.flatMap(h=>[h.mesh,...h.arm]));peers.delete(id);regroup();
+  if(game.beast===a)game.started=false;
+}
+function drawPeers(){
+  for(const{actor:a}of peers.values()){
+    const beast=game.beast===a;a.size=beast?1.7:1;
+    drawActor(a);a.beast.visible=beast&&!a.dead;
+    a.headMesh.quaternion.copy(a.body.quaternion).invert().multiply(a.q).multiply(FLIP);
+    a.headMesh.getObjectByName('mouth').scale.y=.017+.04*a.talk;
+    if(beast){
+      a.beast.position.set(a.pos.x,a.pos.y-1.9,a.pos.z);a.beast.rotation.y=a.yaw;a.beast.head.quaternion.copy(a.beast.quaternion).invert().multiply(a.q).multiply(FLIP);
+      for(const h of a.hands){h.mesh.visible=h.arm[0].visible=h.arm[1].visible=!a.dead;h.mesh.position.copy(h.pos);}
+      updateArms(a,a.yaw);
+    }
+    for(const h of a.hands)h.mesh.scale.setScalar(beast?2.6:1.3);
+  }
+}
+// what you are missing
+function drawMe(){for(const h of hands){const lost=!!me.gone[armKey(h)];h.mesh.visible=!lost;if(lost)h.arm[0].visible=h.arm[1].visible=false;else if(!pc)h.arm[0].visible=h.arm[1].visible=true;}}
 
-/* ---------- online: one player makes a code, the other types it in ---------- */
-const netText=t=>document.getElementById('net').textContent=t;
-const arr=v=>[+v.x.toFixed(3),+v.y.toFixed(3),+v.z.toFixed(3)];
-let peer=null;
+/* ---------- online: one player makes a code, everyone else types it in ---------- */
+const netText=t=>{document.getElementById('net').textContent=t;
+  if(pc||renderer.xr.isPresenting)announce(...(t.match(/.{1,22}(\s|$)|\S+/g)||[t]).slice(0,3));}; // the menu is hidden in game
+const arr=v=>[+v.x.toFixed(2),+v.y.toFixed(2),+v.z.toFixed(2)];
+const quat=q=>q.toArray().map(v=>+v.toFixed(3));
+const goneBits=g=>PARTS.reduce((n,k,i)=>n|(g[k]?1<<i:0),0),goneFrom=n=>Object.fromEntries(PARTS.map((k,i)=>[k,!!(n>>i&1)]));
+let peer=null,publish=null;
 function myPose(){
   const f=camera.getWorldDirection(new V());
-  return{p:arr(headPos()),y:Math.atan2(f.x,f.z),q:camera.getWorldQuaternion(new THREE.Quaternion()).toArray(),m:talk,
-    h:hands.map(h=>({p:arr(h.pos),q:h.mesh.quaternion.toArray(),s:h.squeeze,v:arr(h.swing),side:h.side}))};
+  return{p:arr(headPos()),y:+Math.atan2(f.x,f.z).toFixed(2),q:quat(camera.getWorldQuaternion(new THREE.Quaternion())),m:+talk.toFixed(2),
+    h:hands.map(h=>({p:arr(h.pos),q:quat(h.mesh.quaternion),s:h.squeeze,v:arr(h.swing),side:h.side}))};
 }
-function readPose(d){
-  remote.pos.fromArray(d.p);remote.yaw=d.y;remote.q.fromArray(d.q);remote.talk=d.m;
-  d.h.forEach(n=>{const h=remote.hands[n.side<0?0:1];h.pos.fromArray(n.p);h.mesh.quaternion.fromArray(n.q);h.squeeze=n.s;h.swing.fromArray(n.v);});
+function readPose(a,d){
+  a.pos.fromArray(d.p);a.yaw=d.y;a.q.fromArray(d.q);a.talk=d.m;
+  d.h.forEach(n=>{const h=a.hands[n.side<0?0:1];h.pos.fromArray(n.p);h.mesh.quaternion.fromArray(n.q);h.squeeze=n.s;h.swing.fromArray(n.v);});
 }
-const idOf=a=>a===me?net.role==='guest'?'g':'h':a===remote?net.role==='guest'?'h':'g':bots.indexOf(a);
-const actorOf=id=>typeof id==='number'?bots[id]:id===idOf(me)?me:remote;
+const state=a=>({id:a.pid,since:a.since,dead:a.dead,gone:goneBits(a.gone),at:a.carried?arr(a.carried):0,full:a.hands.map(h=>h.held==='toy')});
 function snapshot(){
-  return{t:'world',pose:myPose(),round:game.round,beast:idOf(game.beast),time:game.time,over:game.over,result:game.result,score,odds:chance(remote),out:remote.out,
-    bots:bots.map(b=>({p:arr(b.pos),y:b.yaw,s:b.grabbed?1:b.dead?2:0,h:b.hands.map(h=>arr(h.pos)),look:b.headMesh.rotation.y})),
-    monster:[...arr(monster.position),monster.rotation.y,monster.arms[0].rotation.x],
-    gold:gold.map(g=>({p:arr(g.m.position),held:remote.hands.indexOf(g.held)}))};
+  return{t:'world',round:game.round,beast:game.beast?.pid,time:+game.time.toFixed(1),over:+game.over.toFixed(1),result:game.result,score,
+    players:players().map(a=>{const kick=a.peer?.kick;if(kick)a.peer.kick=null;return{...state(a),pose:a===me?myPose():{p:arr(a.pos),y:a.yaw,q:quat(a.q),m:a.talk,h:a.hands.map(h=>({p:arr(h.pos),q:quat(h.mesh.quaternion),s:h.squeeze,v:[0,0,0],side:h.side}))},kick:kick?arr(kick):0};}),
+    bots:bots.map(b=>({...state(b),p:arr(b.pos),y:+b.yaw.toFixed(2),h:b.hands.map(h=>arr(h.pos)),look:+b.headMesh.rotation.y.toFixed(2)})),
+    monster:[...arr(monster.position),+monster.rotation.y.toFixed(2),+monster.arms[0].rotation.x.toFixed(2)],
+    pieces:pieces.map(q=>[q.n,q.part,q.from,q.side,goneBits(q.gone),arr(q.mesh.position),quat(q.mesh.quaternion)]),
+    gold:gold.map(g=>arr(g.m.position))};
 }
+function apply(a,d){a.since=d.since;a.gone=goneFrom(d.gone);a.carried=d.at?new V().fromArray(d.at):null;a.hands.forEach((h,i)=>h.held=d.full[i]?'toy':null);
+  if(d.dead&&!a.dead&&a===me){caughtTime=1.5;beep(70,1.2,.5,'sawtooth');}a.dead=d.dead;}
 function readWorld(d){
-  readPose(d.pose);
   const fresh=d.round!==game.round;
-  if(fresh){game.round=d.round;game.started=true;me.out=false;bots.forEach(spawnBot);applyRound(actorOf(d.beast));}
-  game.time=d.time;if(d.over&&!game.over)announce(d.result,'Next round soon');game.over=d.over;game.result=d.result;score=d.score;game.odds=d.odds;me.out=d.out;
-  d.bots.forEach((n,i)=>{const b=bots[i];if(b===game.beast||b.grabbed)return;
-    if(n.s===2){if(!b.dead){kill(b);}return;}
-    if(n.s===1){b.out=true;}
-    b.pos.fromArray(n.p);b.yaw=n.y;b.headMesh.rotation.y=n.look;b.hands.forEach((h,k)=>h.pos.fromArray(n.h[k]));});
+  for(const n of d.players)if(n.id!==me.pid)addPeer(n.id);
+  for(const id of[...peers.keys()])if(!d.players.some(n=>n.id===id))removePeer(id);
+  setBots(d.bots.length);regroup();
+  if(fresh){game.round=d.round;game.started=true;clearFluff();bots.forEach(spawnBot);for(const a of everyone){a.dead=false;a.gone={};}applyRound(actorOf(d.beast));}
+  if(d.over&&!game.over)announce(d.result,'Next round soon');
+  game.time=d.time;game.over=d.over;game.result=d.result;score=d.score;
+  for(const n of d.players){
+    if(n.id===me.pid){apply(me,n);if(n.kick)me.vel.add(new V().fromArray(n.kick));}
+    else{const a=peers.get(n.id).actor;apply(a,n);const from=a.pos.clone();readPose(a,n.pose);a.net=a.pos.clone();if(from.distanceTo(a.pos)<3)a.pos.copy(from);}
+  }
+  d.bots.forEach((n,i)=>{const b=bots[i];apply(b,n);b.net={p:new V().fromArray(n.p),h:n.h.map(x=>new V().fromArray(x))};b.yaw=n.y;b.headMesh.rotation.y=n.look;});
   monster.position.fromArray(d.monster);monster.rotation.y=d.monster[3];monster.arms.forEach((a,i)=>a.rotation.x=i?-d.monster[4]:d.monster[4]);
-  d.gold.forEach((n,i)=>{gold[i].m.position.fromArray(n.p);});
-  hands.forEach(h=>{if(h.held!=='toy')h.held=null;});
-  d.gold.forEach(n=>{if(n.held>=0){const h=hands.find(h=>h.side===(n.held?1:-1));if(h)h.held='gold';}});
+  d.gold.forEach((n,i)=>gold[i].m.position.fromArray(n));
+  for(const[n,part,from,side,gone,pos,q]of d.pieces){
+    let piece=pieces.find(o=>o.n===n);
+    if(!piece){piece=addPiece(part,{pid:from,gone:goneFrom(gone),yaw:0},side,new V().fromArray(pos),n);puff(piece.mesh.position,15);beep(180,.2,.3,'triangle');}
+    piece.mesh.position.fromArray(pos);piece.mesh.quaternion.fromArray(q);
+  }
 }
 function guestFrame(dt){
   if(!game.started)return;
+  const k=Math.min(1,dt*18); // glide between updates instead of jumping
   for(const b of bots){
-    if(b===game.beast||b.grabbed)continue;
-    if(b.dead){updateBot(b,dt);continue;}
-    b.body.position.copy(b.pos);b.body.rotation.y=b.yaw;
-    for(const h of b.hands){h.mesh.position.copy(h.pos);h.mesh.rotation.set(0,b.yaw+Math.PI,0);}
-    updateArms(b,b.yaw);
+    if(b.net){b.pos.lerp(b.net.p,k);b.hands.forEach((h,i)=>h.pos.lerp(b.net.h[i],k));}
+    for(const h of b.hands)h.mesh.rotation.set(0,b.yaw+Math.PI,0);
+    drawActor(b);
   }
-  if(game.beast&&!bots.includes(game.beast))updateGrab(dt,game.beast.hands);
+  for(const a of remotes())if(a.net)a.pos.lerp(a.net,k);
   updateFluff(dt);
   if(bannerTime>0){bannerTime-=dt;banner.visible=bannerTime>0;}
   if((game.tick-=dt)<=0){game.tick=.5;drawBoards();}
 }
-function wantMonster(){if(net.role==='guest')net.conn?.send({t:'wantMonster'});else startRound(me);}
-function connected(conn){
-  conn.on('open',()=>{
-    net.conn=conn;net.heard=Date.now();
-    if(net.role==='host'){everyone.push(remote);remote.since=0;startRound();}else game.started=false;
-    netText('Connected! Now press Join game (VR) or Play on PC.');
-  });
-  let gone=false;
-  const drop=()=>{if(gone)return;gone=true;
-    net.conn=null;const i=everyone.indexOf(remote);if(i>=0)everyone.splice(i,1);
-    if(game.beast===remote)game.started=false;
-    peer?.destroy();peer=null;if(net.role==='guest')game.started=false;net.role='solo';netText('Friend left. Playing alone with bots.');};
-  net.drop=drop;
-  conn.on('data',d=>{net.heard=Date.now();
-    if(net.role==='host'){if(d.t==='pose')readPose(d.pose);if(d.t==='wantMonster')startRound(remote);}
-    else{if(d.t==='world')readWorld(d);if(d.t==='caught'){me.out=true;caughtTime=1.5;beep(70,1.2,.5,'sawtooth');}}
-  });
-  conn.on('close',drop);
+function wantMonster(){if(net.role==='guest')publish?.({t:'wantMonster'});else startRound(me);}
+function offline(why){
+  peer?.destroy();peer=null;publish=null;net.live=false;net.role='solo';me.pid='h';me.carried=null;
+  for(const id of[...peers.keys()])removePeer(id);
+  game.started=false;netText(why);
 }
-// Both players talk through a free public message relay, so no direct connection between them is needed.
-// There are two relays; the first letter of the code says which one the host got through to.
+// Everyone talks through a free public message relay, so no direct connection between players is needed.
+// There are two relays; the first letter of the code says which one the code maker got through to.
 const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],ABC=['ABCDEFGHJKLM','NPQRSTUVWXYZ'];
 const pick=t=>t[Math.floor(Math.random()*t.length)];
 function relay(i){ // resolves with a connected client, or fails after 8 seconds
@@ -1025,12 +1158,8 @@ function relay(i){ // resolves with a connected client, or fails after 8 seconds
     c.once('connect',()=>{clearTimeout(timer);ok(c);});c.once('error',fail);c.once('close',fail);
   });
 }
-function channel(client,out,id){
-  const on={};
-  return{open:true,on:(e,f)=>on[e]=f,emit:(e,d)=>on[e]?.(d),
-    send(d){client.publish(out,JSON.stringify({id,d}));},close(){this.open=false;on.close?.();}};
-}
-const session=client=>({client,destroy(){client.removeAllListeners('close');client.end();}});
+const session=client=>({destroy(){client.removeAllListeners('close');client.end();}});
+const read=raw=>{try{return JSON.parse(raw);}catch(e){return{};}};
 let busy=false;
 async function hostGame(){
   if(peer||busy)return;
@@ -1039,15 +1168,24 @@ async function hostGame(){
   for(let i=0;i<RELAYS.length;i++){
     netText(i?'First server did not answer, trying the backup...':'Getting a code...');
     let c;try{c=await relay(i);}catch(e){continue;}
-    const code=pick(ABC[i])+pick(ABC.join(''))+pick(ABC.join(''))+pick(ABC.join('')),base='hopvr/v1/'+code;
-    net.role='host';peer=session(c);let conn=null,friend=null;
-    c.subscribe(base+'/g2h',e=>netText(e?'Could not set up the game. Try again.':'Your code: '+code+'  (tell your friend)'));
+    const code=pick(ABC[i])+pick(ABC.join(''))+pick(ABC.join(''))+pick(ABC.join('')),base='hopvr/v2/'+code;
+    net.role='host';peer=session(c);publish=m=>c.publish(base+'/h2g',JSON.stringify(m));
+    c.subscribe(base+'/g2h',e=>netText(e?'Could not set up the game. Try again.':'Your code: '+code+'  (tell your friends)'));
     c.on('message',(topic,raw)=>{
-      let m;try{m=JSON.parse(raw);}catch(e){return;}
-      if(!friend&&m.d?.t==='hello'){friend=m.id;conn=channel(c,base+'/h2g',friend);connected(conn);conn.send({t:'welcome'});conn.emit('open');}
-      else if(m.id===friend){if(m.d.t==='bye')conn.close();else if(m.d.t!=='hello')conn.emit('data',m.d);}
+      const{id,d}=read(raw);if(!d||typeof id!=='string')return;
+      let p=peers.get(id);
+      if(!p){
+        if(d.t!=='hello')return;
+        if(peers.size>=MAX_PLAYERS-1)return publish({t:'full',to:id});
+        p=addPeer(id);net.live=true;regroup();publish({t:'welcome',to:id});startRound();netText('A friend joined! Players: '+(peers.size+1));return;
+      }
+      p.heard=Date.now();
+      if(d.t==='pose')readPose(p.actor,d.pose);
+      else if(d.t==='wantMonster')startRound(p.actor);
+      else if(d.t==='bye'){removePeer(id);netText('A friend left.');}
+      else if(d.t==='hello')publish({t:'welcome',to:id});
     });
-    c.on('close',()=>{if(net.conn)net.drop();else{peer=null;net.role='solo';netText('Lost the server. Press Make a code again.');}});
+    c.on('close',()=>offline('Lost the server. Press Make a code again.'));
     busy=false;return;
   }
   busy=false;netText('Could not reach either server. Your internet or network may be blocking it.');
@@ -1055,28 +1193,46 @@ async function hostGame(){
 async function joinGame(){
   const code=document.getElementById('code').value.trim().toUpperCase();
   if(code.length!==4)return netText('Type the 4 letter code first.');
-  if(busy)return;
+  if(busy||net.role!=='solo')return;
   if(!window.mqtt)return netText('Online play could not load. Check your internet and reload.');
-  busy=true;peer?.destroy();peer=null;net.conn=null;netText('Connecting...');
+  busy=true;netText('Connecting...');
   let c;try{c=await relay(ABC[1].includes(code[0])?1:0);}catch(e){busy=false;return netText('Could not reach the server. Check your internet and try again.');}
-  net.role='guest';peer=session(c);
-  const base='hopvr/v1/'+code,id=Math.random().toString(36).slice(2),conn=channel(c,base+'/g2h',id);let welcomed=false;
-  const giveUp=setTimeout(()=>{if(!welcomed){peer.destroy();peer=null;net.role='solo';netText('No game with that code.');}busy=false;},7000);
+  const base='hopvr/v2/'+code,id='p'+Math.random().toString(36).slice(2,8);
+  net.role='guest';peer=session(c);game.started=false;publish=d=>c.publish(base+'/g2h',JSON.stringify({id,d}));
+  let welcomed=false;
+  const giveUp=setTimeout(()=>{busy=false;if(!welcomed)offline('No game with that code.');},7000);
   c.on('message',(topic,raw)=>{
-    let m;try{m=JSON.parse(raw);}catch(e){return;}
-    if(m.id!==id)return;
-    if(!welcomed){if(m.d.t!=='welcome')return;welcomed=true;busy=false;clearTimeout(giveUp);connected(conn);conn.emit('open');}
-    else if(m.d.t==='bye')conn.close();else conn.emit('data',m.d);
+    const m=read(raw);
+    if(m.to&&m.to!==id)return;
+    if(m.t==='full'){clearTimeout(giveUp);busy=false;offline('That game is full.');}
+    else if(m.t==='welcome'){if(welcomed)return;welcomed=true;busy=false;clearTimeout(giveUp);me.pid=id;net.live=true;net.heard=Date.now();game.round=0;netText('Connected!');}
+    else if(m.t==='bye')offline('The host left. Playing alone with bots.');
+    else if(m.t==='world'&&welcomed&&m.players.some(n=>n.id===id)){net.heard=Date.now();readWorld(m);}
   });
-  c.on('close',()=>{if(net.conn)net.drop();});
-  c.subscribe(base+'/h2g',()=>conn.send({t:'hello'}));
+  c.on('close',()=>offline('Lost the connection.'));
+  c.subscribe(base+'/h2g',()=>publish({t:'hello'}));
 }
-addEventListener('pagehide',()=>net.conn?.send({t:'bye'}));
-document.getElementById('host').onclick=hostGame;document.getElementById('join').onclick=joinGame;
+addEventListener('pagehide',()=>publish?.(net.role==='host'?{t:'bye'}:{t:'bye'}));
+document.getElementById('host').onclick=hostGame;
+// joining also starts the game: VR on a headset, keys and mouse otherwise
+let headset=false;navigator.xr?.isSessionSupported('immersive-vr').then(ok=>headset=ok).catch(()=>{});
+document.getElementById('join').onclick=()=>{
+  if(document.getElementById('code').value.trim().length===4&&!pc&&!renderer.xr.isPresenting){
+    // must happen straight from the click, or the browser refuses
+    if(headset)document.getElementById('go').onclick();else playPC();
+  }
+  joinGame();
+};
 // send on a timer of its own, so it keeps going between frames
 function netTick(){
-  if(net.conn&&Date.now()-net.heard>8000)return net.drop(); // the other side went quiet
-  if(net.conn?.open)net.conn.send(net.role==='host'?snapshot():{t:'pose',pose:myPose()});}
+  if(net.role==='guest'&&net.live){
+    if(Date.now()-net.heard>8000)return offline('Lost the host. Playing alone with bots.');
+    publish({t:'pose',pose:myPose()});
+  }else if(net.role==='host'&&peers.size){
+    for(const[id,p]of peers)if(Date.now()-p.heard>8000){removePeer(id);netText('A friend left.');}
+    if(peers.size)publish(snapshot());
+  }
+}
 
 /* ---------- PC controls: keys and mouse drive the same hands and physics ---------- */
 let pc=false,yaw=0,pitch=-.15,phase=0,pull=0;const keys={},mouse=[false,false];
@@ -1098,10 +1254,10 @@ function updatePC(dt){
   [[1,mouse[0]],[0,mouse[1]]].forEach(([i,down])=>{
     const h=hands[i],other=hands[1-i];h.squeeze=down;
     if(!down)return;
-    if(h.pull||h.piece){pull+=dt*1.2;targets[i].copy(other.pos).addScaledVector(right,h.side*Math.min(1.6,.2+pull));return;}
-    if(other.bot){pull=0;targets[i].copy(other.pos);targets[i].y-=.1;h.pos.copy(targets[i]);return;}
-    const things=beast?bots.filter(b=>b!==game.beast&&b.body.visible).map(b=>b.pos):gold.map(g=>g.m.position);
-    const aim=h.bot?null:things.filter(p=>flatLook(p,beast?2.8:1.8)).sort((a,b)=>a.distanceTo(head)-b.distanceTo(head))[0];
+    if(h.pull||h.piece&&other.hold){pull+=dt*1.2;targets[i].copy(other.pos).addScaledVector(right,h.side*Math.min(1.6,.2+pull));return;}
+    if(other.hold){pull=0;targets[i].copy(other.pos);targets[i].y-=.1;h.pos.copy(targets[i]);return;}
+    const things=[...(beast?survivors().map(a=>a.pos):gold.map(g=>g.m.position)),...pieces.map(q=>q.mesh.position)];
+    const aim=h.hold||h.piece?null:things.filter(p=>flatLook(p,beast?2.8:1.8)).sort((a,b)=>a.distanceTo(head)-b.distanceTo(head))[0];
     targets[i].copy(aim||head.clone().addScaledVector(look,.8*size).addScaledVector(right,h.side*.2*size));
     if(aim&&h.held!=='toy')h.pos.copy(aim);
   });
@@ -1125,15 +1281,19 @@ addEventListener('mousemove',e=>{if(!pc||!(document.pointerLockElement||e.button
 yaw-=e.movementX*.0025;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0025,-1.4,1.4);});
 addEventListener('keydown',e=>{if(!pc||e.repeat)return;keys[e.code]=true;if(e.code==='KeyT')wantMonster();if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys[e.code]=false);
-setInterval(netTick,66);
+setInterval(netTick,POTATO?100:66);
 
+const potatoBox=document.getElementById('potato');potatoBox.checked=POTATO;
+potatoBox.onchange=()=>{try{localStorage.setItem('hopvr-potato',potatoBox.checked?'1':'0');}catch(e){}location.reload();};
+
+setBots(POTATO?4:9);regroup();bots.forEach(spawnBot);
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
   const dt=Math.min(clock.getDelta(),1/30)||1/72,t=clock.elapsedTime;
   scene.updateMatrixWorld();
   if(mic){mic.getFloatTimeDomainData(micData);
     micLevel=Math.sqrt(micData.reduce((a,v)=>a+v*v,0)/micData.length);
-    if(micLevel>.06&&inPlay(me))makeNoise(headPos(),Math.min(20,micLevel*90));}
+    if(micLevel>.06&&!me.dead)makeNoise(headPos(),Math.min(20,micLevel*90));}
   const vr=renderer.xr.isPresenting,guest=net.role==='guest';
   if(vr||pc){
     if(caughtTime>0){caughtTime-=dt;scare.visible=true;scare.position.x=rnd(-.03,.03);
@@ -1142,13 +1302,13 @@ renderer.setAnimationLoop(()=>{
     updatePanels(dt);moveMouth(dt);
   }else{camera.rotation.y=Math.sin(t*.2)*.6;}
   // the player who made the code runs the bots, gold and rounds
-  if(guest)guestFrame(dt);
-  else if(vr||pc||net.conn){
+  if(guest&&net.live)guestFrame(dt);
+  else if(!guest&&(vr||pc||peers.size)){
     bots.forEach(b=>updateBot(b,dt));updateGold(dt);
     if(bots.includes(game.beast))updateMonster(dt,t);
     updateGame(dt);
   }
-  drawRemote();
+  drawPeers();drawMe();
   renderer.render(scene,camera);
 });
 
@@ -1177,5 +1337,5 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
 addEventListener('resize',()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}});
 for(const id of['go','pcBtn'])document.getElementById(id).disabled=false;
 document.getElementById('load').hidden=true;
-window.dbg={puffMat,stuffMat,net,remote,hostGame,joinGame,playPC,updatePC,keys,mouse,updatePanels,moveMouth,panels,set voice(v){mic=mic||{getFloatTimeDomainData(){}};micLevel=v},myBody,myBeast,updateGrab,get pieces(){return pieces},get threads(){return threads},game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
+window.dbg={THREE,me,hands,bots,everyone,peers,game,net,startRound,survivors,detach,monster,M,camera,rig,scene,renderer,gold,keys,mouse,get pieces(){return pieces},get score(){return score},POTATO};
 </script></body></html>
