@@ -8,12 +8,13 @@ body{margin:0;background:#000;color:#eee;font:16px sans-serif;overflow:hidden}
 button{font-size:20px;padding:14px 28px;border-radius:8px;border:0;cursor:pointer}
 input{font-size:20px;padding:12px;width:6em;text-transform:uppercase;border-radius:8px;border:0}
 </style>
-<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head><body>
 <div id="ui"><h2>HOP VR</h2>
 <p>Each round you or one of 9 bots is the monster. The longer you go without being picked, the better your chance. Survivors bring 12 gold to the green recycler or last 3 minutes. The monster tags everyone. Push off floor and walls with your hands to move, grip to grab, right stick turns.</p>
-<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: WASD move, Space jump, mouse look, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
+<button id="micBtn">Allow microphone</button> <button id="go" disabled>Join game (VR)</button> <button id="pcBtn" disabled>Play on PC</button><p id="load">Loading the game...</p><p id="micMsg"></p><p id="colors">Stuffing: <button data-c="#f3efe0">White</button> <button data-c="#ffd91a">Yellow</button> <button data-c="#2f7bff">Blue</button> <button data-c="#35d45a">Green</button> <button data-c="#b04dff">Purple</button><br>
+Any shade <input id="hue" type="range" min="35" max="320" value="55" style="width:14em;vertical-align:middle"> <span id="swatch" style="display:inline-block;width:2em;height:1em;background:#f3efe0"></span></p><p><button id="host">Make a code</button> or <input id="code" maxlength="4" placeholder="CODE"> <button id="join">Join friend</button></p><p id="net">Playing alone with bots.</p><p>PC: WASD move, Space jump, mouse or Q/E or arrow keys to look and turn, hold left or right button to grab, T be the monster.</p><p id="msg"></p></div>
 <script>
 addEventListener('error',e=>{const l=document.getElementById('load');if(l){l.hidden=false;l.textContent='Something went wrong: '+(e.message||'a file did not download ('+(e.target.src||'check your internet')+')');}},true);
 </script>
@@ -640,11 +641,12 @@ function updateMonster(dt,t){
 /* ---------- bots ---------- */
 // a bot only decides where its hands go; stepBody moves it exactly the way it moves you
 const botShape=playerModel(false),HOME=[[-4,-1],[-2,-.6],[0,-1],[2,-.6],[4,-1],[-3,1.5],[0,1.6],[3,1.5],[-4.8,2.3]];
+const stuffMat=new THREE.MeshLambertMaterial({color:0xf3efe0});
 // split the toy's body into a top and bottom half so it can come apart
 {const whole=botShape.children[0],g=whole.geometry,p=g.attributes.position,ix=g.index.array;
   const half=top=>{const keep=[];for(let i=0;i<ix.length;i+=3)if(((p.getY(ix[i])+p.getY(ix[i+1])+p.getY(ix[i+2]))/3>=.66)===top)keep.push(ix[i],ix[i+1],ix[i+2]);
     const c=g.clone();c.setIndex(keep);const m=new THREE.Mesh(c,whole.material);
-    const stuffing=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),new THREE.MeshLambertMaterial({color:0xf3efe0}));stuffing.scale.y=.25;stuffing.position.set(0,.66,.02);m.add(stuffing);return m;};
+    const stuffing=new THREE.Mesh(new THREE.SphereGeometry(.17,10,8),stuffMat);stuffing.scale.y=.25;stuffing.position.set(0,.66,.02);m.add(stuffing);return m;};
   const head=botShape.children[1];botShape.remove(whole,head);botShape.add(half(true),head,half(false));}
 const protoHand=[hand(-1),hand(1)],protoArm=[limb(.09,.075),limb(.075,.08)];protoArm.forEach(a=>scene.remove(a));
 const bots=HOME.map((home,i)=>{
@@ -1013,24 +1015,64 @@ function connected(conn){
   });
   conn.on('close',drop);
 }
-function hostGame(){
-  if(peer)return;
-  if(!window.Peer)return netText('Online play could not load. Check your internet and reload.');
-  const code=Array.from({length:4},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
-  net.role='host';peer=new Peer('hopvr-'+code);netText('Getting a code...');
-  peer.on('open',()=>netText('Your code: '+code+'  (tell your friend)'));
-  peer.on('connection',c=>{if(net.conn)c.close();else connected(c);});
-  peer.on('error',e=>{netText('Online error: '+e.type+'. Try again.');peer.destroy();peer=null;net.role='solo';});
+// Both players talk through a free public message relay, so no direct connection between them is needed.
+// There are two relays; the first letter of the code says which one the host got through to.
+const RELAYS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'],ABC=['ABCDEFGHJKLM','NPQRSTUVWXYZ'];
+const pick=t=>t[Math.floor(Math.random()*t.length)];
+function relay(i){ // resolves with a connected client, or fails after 8 seconds
+  return new Promise((ok,no)=>{
+    const c=mqtt.connect(RELAYS[i],{connectTimeout:8000,reconnectPeriod:0,keepalive:15});
+    const fail=()=>{clearTimeout(timer);c.end(true);no();},timer=setTimeout(fail,8000);
+    c.once('connect',()=>{clearTimeout(timer);ok(c);});c.once('error',fail);c.once('close',fail);
+  });
 }
-function joinGame(){
+function channel(client,out,id){
+  const on={};
+  return{open:true,on:(e,f)=>on[e]=f,emit:(e,d)=>on[e]?.(d),
+    send(d){client.publish(out,JSON.stringify({id,d}));},close(){this.open=false;on.close?.();}};
+}
+const session=client=>({client,destroy(){client.removeAllListeners('close');client.end();}});
+let busy=false;
+async function hostGame(){
+  if(peer||busy)return;
+  if(!window.mqtt)return netText('Online play could not load. Check your internet and reload.');
+  busy=true;
+  for(let i=0;i<RELAYS.length;i++){
+    netText(i?'First server did not answer, trying the backup...':'Getting a code...');
+    let c;try{c=await relay(i);}catch(e){continue;}
+    const code=pick(ABC[i])+pick(ABC.join(''))+pick(ABC.join(''))+pick(ABC.join('')),base='hopvr/v1/'+code;
+    net.role='host';peer=session(c);let conn=null,friend=null;
+    c.subscribe(base+'/g2h',e=>netText(e?'Could not set up the game. Try again.':'Your code: '+code+'  (tell your friend)'));
+    c.on('message',(topic,raw)=>{
+      let m;try{m=JSON.parse(raw);}catch(e){return;}
+      if(!friend&&m.d?.t==='hello'){friend=m.id;conn=channel(c,base+'/h2g',friend);connected(conn);conn.send({t:'welcome'});conn.emit('open');}
+      else if(m.id===friend){if(m.d.t==='bye')conn.close();else if(m.d.t!=='hello')conn.emit('data',m.d);}
+    });
+    c.on('close',()=>{if(net.conn)net.drop();else{peer=null;net.role='solo';netText('Lost the server. Press Make a code again.');}});
+    busy=false;return;
+  }
+  busy=false;netText('Could not reach either server. Your internet or network may be blocking it.');
+}
+async function joinGame(){
   const code=document.getElementById('code').value.trim().toUpperCase();
   if(code.length!==4)return netText('Type the 4 letter code first.');
-  if(!window.Peer)return netText('Online play could not load. Check your internet and reload.');
-  peer?.destroy();net.role='guest';net.conn=null;peer=new Peer();netText('Connecting...');
-  const fail=t=>{netText(t);peer.destroy();peer=null;net.role='solo';};
-  peer.on('open',()=>connected(peer.connect('hopvr-'+code,{reliable:true})));
-  peer.on('error',e=>fail(e.type==='peer-unavailable'?'No game with that code.':'Online error: '+e.type));
+  if(busy)return;
+  if(!window.mqtt)return netText('Online play could not load. Check your internet and reload.');
+  busy=true;peer?.destroy();peer=null;net.conn=null;netText('Connecting...');
+  let c;try{c=await relay(ABC[1].includes(code[0])?1:0);}catch(e){busy=false;return netText('Could not reach the server. Check your internet and try again.');}
+  net.role='guest';peer=session(c);
+  const base='hopvr/v1/'+code,id=Math.random().toString(36).slice(2),conn=channel(c,base+'/g2h',id);let welcomed=false;
+  const giveUp=setTimeout(()=>{if(!welcomed){peer.destroy();peer=null;net.role='solo';netText('No game with that code.');}busy=false;},7000);
+  c.on('message',(topic,raw)=>{
+    let m;try{m=JSON.parse(raw);}catch(e){return;}
+    if(m.id!==id)return;
+    if(!welcomed){if(m.d.t!=='welcome')return;welcomed=true;busy=false;clearTimeout(giveUp);connected(conn);conn.emit('open');}
+    else if(m.d.t==='bye')conn.close();else conn.emit('data',m.d);
+  });
+  c.on('close',()=>{if(net.conn)net.drop();});
+  c.subscribe(base+'/h2g',()=>conn.send({t:'hello'}));
 }
+addEventListener('pagehide',()=>net.conn?.send({t:'bye'}));
 document.getElementById('host').onclick=hostGame;document.getElementById('join').onclick=joinGame;
 // send on a timer of its own, so it keeps going between frames
 function netTick(){
@@ -1040,6 +1082,8 @@ function netTick(){
 /* ---------- PC controls: keys and mouse drive the same hands and physics ---------- */
 let pc=false,yaw=0,pitch=-.15,phase=0,pull=0;const keys={},mouse=[false,false];
 function updatePC(dt){
+  yaw+=((keys.KeyQ||keys.ArrowLeft?1:0)-(keys.KeyE||keys.ArrowRight?1:0))*2.5*dt;
+  pitch=THREE.MathUtils.clamp(pitch+((keys.ArrowUp?1:0)-(keys.ArrowDown?1:0))*1.8*dt,-1.4,1.4);
   camera.position.set(0,1.4,0);camera.rotation.set(pitch,yaw,0,'YXZ');rig.updateMatrixWorld(true);
   const head=headPos(),size=me.size||1,tall=size>1?2.4:1,up=new V(0,1,0);
   const fwd=+!!keys.KeyW-+!!keys.KeyS,side=+!!keys.KeyD-+!!keys.KeyA,moving=fwd||side;
@@ -1074,14 +1118,24 @@ function playPC(){
 }
 document.getElementById('pcBtn').onclick=playPC;
 renderer.domElement.addEventListener('mousedown',e=>{if(!pc)return;
-  if(!document.pointerLockElement)return void renderer.domElement.requestPointerLock?.();
+  if(!document.pointerLockElement)renderer.domElement.requestPointerLock?.()?.catch?.(()=>{});
   mouse[e.button===2?1:0]=true;});
 addEventListener('mouseup',e=>mouse[e.button===2?1:0]=false);
 addEventListener('contextmenu',e=>{if(pc)e.preventDefault();});
-addEventListener('mousemove',e=>{if(!document.pointerLockElement)return;yaw-=e.movementX*.0025;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0025,-1.4,1.4);});
-addEventListener('keydown',e=>{if(!pc||e.repeat)return;keys[e.code]=true;if(e.code==='KeyT')wantMonster();if(e.code==='Space')e.preventDefault();});
+addEventListener('mousemove',e=>{if(!pc||!(document.pointerLockElement||e.buttons))return; // captured mouse, or drag with a button held
+yaw-=e.movementX*.0025;pitch=THREE.MathUtils.clamp(pitch-e.movementY*.0025,-1.4,1.4);});
+addEventListener('keydown',e=>{if(!pc||e.repeat)return;keys[e.code]=true;if(e.code==='KeyT')wantMonster();if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault();});
 addEventListener('keyup',e=>keys[e.code]=false);
-setInterval(netTick,50);
+setInterval(netTick,66);
+
+/* ---------- stuffing colour, remembered for next time ---------- */
+function setStuffing(c){
+  stuffMat.color.set(c);puffMat.color.set(c);document.getElementById('swatch').style.background=c;
+  try{localStorage.setItem('hopvr-stuffing',c);}catch(e){}
+}
+for(const b of document.querySelectorAll('#colors button'))b.onclick=()=>setStuffing(b.dataset.c);
+document.getElementById('hue').oninput=e=>setStuffing('#'+new THREE.Color().setHSL(e.target.value/360,.95,.55).getHexString());
+try{const c=localStorage.getItem('hopvr-stuffing');if(c)setStuffing(c);}catch(e){}
 
 const clock=new THREE.Clock();
 renderer.setAnimationLoop(()=>{
@@ -1133,5 +1187,5 @@ else navigator.xr.isSessionSupported('immersive-vr').then(ok=>{
 addEventListener('resize',()=>{if(!renderer.xr.isPresenting){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);}});
 for(const id of['go','pcBtn'])document.getElementById(id).disabled=false;
 document.getElementById('load').hidden=true;
-window.dbg={net,remote,hostGame,joinGame,playPC,updatePC,keys,mouse,peerId:()=>peer?.id,updatePanels,moveMouth,panels,set voice(v){mic=mic||{getFloatTimeDomainData(){}};micLevel=v},myBody,myBeast,updateGrab,get pieces(){return pieces},get threads(){return threads},game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
+window.dbg={puffMat,stuffMat,net,remote,hostGame,joinGame,playPC,updatePC,keys,mouse,updatePanels,moveMouth,panels,set voice(v){mic=mic||{getFloatTimeDomainData(){}};micLevel=v},myBody,myBeast,updateGrab,get pieces(){return pieces},get threads(){return threads},game,startRound,updateGame,survivors,chance,everyone,bots,updateBot,me,THREE,rig,camera,hands,gold,monster,M,updatePlayer,updateGold,updateMonster,playerModel,monsterModel,scene,renderer,get score(){return score}};
 </script></body></html>
