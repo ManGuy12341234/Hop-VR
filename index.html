@@ -1287,7 +1287,7 @@ function ownBody(m){
   }
   m.geometry=bakedShade.get(m.geometry);m.material=bodyMat;return m;
 }
-const allDark=()=>DARK;
+const allDark=()=>DARK,PAW=.92; // PAW: size of a bunny's hands
 // Hands: a chunky mitt for the bunnies, a long clawing one for the first monster. "own" ones are the pair you see as yours.
 // Each finger has two joints, so it can really curl: knuckle -> middle joint -> tip
 function hand(side,beast=false,own=true){
@@ -1311,7 +1311,7 @@ function hand(side,beast=false,own=true){
     finger(1, side*.038,0,-.05,[ side*.008,-.012,-.1],.045,.045,.039);            // the outer one: grip
     finger(2,-side*.066,-.01,.012,[-side*.044,-.022,-.066],.036,.036,.031);      // thumb
   }
-  palm.scale.setScalar(1.3);
+  palm.scale.setScalar(beast?1.3:PAW);
   return palm;
 }
 const FIST=[1,1,.85],OPEN=[0,0,0];
@@ -1402,14 +1402,17 @@ function monsterModel(){
   g.arms=[];
   for(const s of[-1,1]){ // a huge arm that swells again at the forearm, and a long-fingered hand set on the floor
     const S=P=>P.map(([x,...r])=>[x*s,...r]);
-    const m=carve('beastArm'+s,.043,()=>[tube(S([[-.01,.07,0,.235],[.13,-.07,0,.27],[.18,-.34,.02,.215],[.2,-.6,.06,.18],[.26,-.84,.14,.235],[.33,-1.06,.27,.225],[.39,-1.22,.38,.185],[.43,-1.3,.47,.15]])),
-      ...[-.15,.02,.19].map(f=>tube(S([[.42+f*.7,-1.22,.46,.085],[.43+f*1.1,-1.3,.63,.076],[.43+f*1.5,-1.44,.73,.064],[.43+f*1.65,-1.59,.75,.048]]))),
-      tube(S([[.32,-1.2,.42,.08],[.16,-1.31,.54,.07],[.07,-1.45,.6,.06],[.04,-1.59,.62,.047]]))],allDark,{blend:.05});
+    const m=carve('beastArm'+s,.043,()=>[tube(S([[-.01,.07,0,.235],[.13,-.07,0,.27],[.18,-.34,.02,.215],[.2,-.6,.06,.18],[.26,-.84,.14,.215]]))],allDark,{blend:.05});
+    const fore=carve('beastFore'+s,.043,()=>[tube(S([[.26,-.84,.14,.235],[.33,-1.06,.27,.225],[.39,-1.22,.38,.185],[.43,-1.3,.47,.15]]).map(([x,y,z,w])=>[x-.26*s,y+.84,z-.14,w])),
+      ...[-.15,.02,.19].map(f=>tube(S([[.42+f*.7,-1.22,.46,.085],[.43+f*1.1,-1.3,.63,.076],[.43+f*1.5,-1.44,.73,.064],[.43+f*1.65,-1.59,.75,.048]]).map(([x,y,z,w])=>[x-.26*s,y+.84,z-.14,w]))),
+      tube(S([[.32,-1.2,.42,.08],[.16,-1.31,.54,.07],[.07,-1.45,.6,.06],[.04,-1.59,.62,.047]]).map(([x,y,z,w])=>[x-.26*s,y+.84,z-.14,w]))],allDark,{blend:.05});
+    fore.position.set(.26*s,-.84,.14);m.add(fore);m.fore=fore; // bends at the elbow
     m.position.set(s*.48,1.65,0);g.add(m);g.arms.push(m);
   }
   return g;
 }
 const monster=monsterModel();scene.add(monster);
+monster.trunk=new THREE.Group();monster.trunk.add(...monster.children);monster.add(monster.trunk);monster.trunk.rotation.order=monster.head.rotation.order='YXZ'; // the whole body can crouch, lean and bounce above the floor
 // the second monster: a red bunny in a long grey cloak. It walks on its arms like everyone else, and its arms stretch out to rip.
 
 const ellipsoid=(cx,cy,cz,rx,ry,rz)=>(x,y,z)=>(Math.hypot((x-cx)/rx,(y-cy)/ry,(z-cz)/rz)-1)*Math.min(rx,ry,rz);
@@ -1459,7 +1462,7 @@ function cloakModel(){
   h.add(cloakArt.grin.clone(),...cloakArt.eyes.map(e=>e.clone()));
   g.arms=[];
   for(const s of[-1,1]){ // flat red paws poking out under the front of the cloak
-    const m=carve('cloakPaw'+s,.027,()=>[tube([[s*.4,.055,.12,.055],[s*.41,.06,.26,.06],[s*.42,.06,.38,.06]]),...[-.1,.0,.1].map(t=>tube([[s*.42+t*.8,.055,.3,.055],[s*.42+t,.056,.43,.06],[s*.42+t,.05,.52,.05]]))],()=>RED);g.add(m);g.arms.push(m);
+    const m=carve('cloakPaw'+s,.027,()=>[tube([[s*.4,.045,.12,.042],[s*.41,.045,.24,.045],[s*.42,.045,.33,.044]]),...[-.07,.0,.07].map(t=>tube([[s*.42+t*.8,.042,.28,.038],[s*.42+t,.042,.37,.041],[s*.42+t,.038,.43,.035]]))],()=>RED);g.add(m);g.arms.push(m);
   }
   return g;
 }
@@ -1582,7 +1585,7 @@ const CLOAK_SIZE=1.4,CLOAK_HEAD=1.43; // a player's cloak: a little smaller than
 
 // how each monster feels to play: its size, how hard it launches, how it falls, how high it stands, its hands and its steps
 const BEASTS=[{size:1.7,boost:1.5,light:.72,drop:1.6,hand:2.6,claws:true,head:1.9,step:'heavy',rgb:null},
-  {size:CLOAK_SIZE,boost:.88,light:1,drop:1.05,hand:2,claws:false,head:CLOAK_HEAD,step:'low',rgb:[150,14,24]},
+  {size:CLOAK_SIZE,boost:.88,light:1,drop:1.05,hand:1.35,claws:false,head:CLOAK_HEAD,step:'low',rgb:[150,14,24]},
   {size:1.4,boost:1.2,light:.9,drop:1.05,hand:1.9,claws:true,head:1.43,step:'plague',rgb:[64,63,69]}];
 await loadStep(.55,'Waking the monsters...');
 /* ---------- audio ---------- */
@@ -1647,13 +1650,6 @@ function hearSteps(dt){
       if(landed(q,down,!q.anchor&&gap>(online?.14:.12),dt))footstep(kind,q.pos,a===me,online||a===me&&pc?1:Math.min(1,.35+q.swing.length()*.15));
     });
   }
-  // the bot monster: each claw stomps when it comes down
-  const ripping=M.victim||game.rip;
-  monster.arms.forEach(arm=>{
-    if(!monster.visible){landing.delete(arm);return;}
-    const c=clawAt(arm.rotation.x),y=c.y+monster.position.y-floorOf(monster.position),turn=monster.rotation.y;
-    if(landed(arm,y<.13,y>.25,dt)&&!ripping)footstep('heavy',new V(arm.position.x*1.9,0,c.z).applyAxisAngle(new V(0,1,0),turn).add(monster.position));
-  });
 }
 let micTrack=null;
 async function askMic(){
@@ -1795,7 +1791,7 @@ const hands=[0,1].map(i=>{
     const clawed=me.clawed;wearHands(me,false);
     if(h.madeFor!==h.side){scene.remove(h.mesh);h.mesh=(handMade[h.side]||(handMade[h.side]=hand(h.side))).clone();h.madeFor=h.side;h.fingerParts=null;h.paw=null;scene.add(h.mesh);}
     if(clawed)wearHands(me,true);
-    h.mesh.scale.setScalar(me.size>1?BEASTS[kindOfBeast(me)].hand:1.3);});
+    h.mesh.scale.setScalar(me.size>1?BEASTS[kindOfBeast(me)].hand:PAW);});
   ctl.addEventListener('disconnected',()=>{h.gp=h.xrHand=null;h.squeeze=h.trig=false;});
   return h;
 });
@@ -2042,8 +2038,8 @@ const nearest=p=>{const[i,d]=closest(nodesNear(p),p);return d<4?i:closest(nodes.
 function path(a,b){
   const{prev}=bfs(b,true),out=[];for(let c=a;c!==undefined;c=prev[c])out.push(c);return out; // also stops when there is no route
 }
-const M={y:0,wait:0,notice:0,checks:0,drift:new V(),state:'patrol',route:[],goal:new V(),timer:0,grace:12,at:4};
-function place(){monster.position.set(LAIR[0],0,LAIR[1]);M.y=M.drop=0;M.state='patrol';M.route=[];M.grace=8;}
+const M={y:0,wait:0,notice:0,checks:0,drift:new V(),state:'patrol',route:[],goal:new V(),timer:0,grace:12,at:4,v:new V(),quarry:null,lost:0,hot:0,alert:0,pounce:0,leap:0,leapGo:0};
+function place(){monster.position.set(LAIR[0],0,LAIR[1]);M.y=M.drop=0;M.state='patrol';M.route=[];M.grace=8;M.v.set(0,0,0);M.quarry=M.net=null;M.leap=M.alert=0;M.sprung=false;M.pounce=2;}
 place();
 // the waypoint to go to for somebody: the closest one on their side of the wall (or window)
 const openTo=(i,p)=>free(new V(nodes[i].x,nodes[i].lvl+1.3,nodes[i].z),p);
@@ -2080,7 +2076,7 @@ function blocked(a,b,rails){
   return false;
 }
 const sees=(a,b)=>!blocked(a,b,false),free=(a,b)=>!blocked(a,b,true);
-let caughtTime=0,walk=0;
+let caughtTime=0;
 const jaws={pos:new V(),swing:new V()}; // the AI monster's grip
 const puffMatEarly=new THREE.MeshBasicMaterial({color:0xf6f2e4});
 function dropVictim(){const a=M.victim;if(!a)return;M.victim=null;a.grabbed=a.carried=null;endRip(a);}
@@ -2148,6 +2144,63 @@ function aimLamps(eye){ // the few real lights go to the lamps nearest to whoeve
     lampPool.forEach((l,i)=>{const L=lamps[i];l.position.copy(L.at);l.distance=L.range||18;l.color.copy(L.tone);l.intensity=L.now*Math.min(1,Math.max(0,(edge-L.far)/3));});
   }
 }
+/* How the bot monster moves its body. Every hand is set down on a real spot and stays there while the body passes over it.
+   Only looks at where the monster goes, so it is the same for friends who joined. */
+const MOODS=['calm','chase','alert','crouch','leap'];
+const monsterMood=()=>M.leap?(M.leapGo<M.leap?'crouch':M.leapGo<M.leap+.36?'leap':'chase'):M.state==='chase'?(M.alert>0?'alert':'chase'):'calm';
+const gait={at:new V(),v:new V(),p:0,turn:0,yaw:0,pitch:0,bank:0,low:0,rise:0,hands:[0,1].map(()=>({at:new V(),from:new V(),down:true,step:0}))};
+function followMonster(dt){ // for friends: glide to where the code maker says it is
+  const n=M.net;if(!n)return;const p=new V(n[0],n[1],n[2]),k=1-Math.exp(-dt*14);
+  if(p.distanceTo(monster.position)>4){monster.position.copy(p);monster.rotation.y=n[3];}else{monster.position.lerp(p,k);monster.rotation.y+=wrap(n[3]-monster.rotation.y)*k;}
+  monster.head.rotation.y+=(n[4]-monster.head.rotation.y)*k;M.y=monster.position.y;M.mood=MOODS[n[5]]||'calm';M.state=M.mood==='calm'?'patrol':'chase';
+}
+function animateBeast(dt,t){
+  if(!monster.visible||dt<=0)return;
+  const G=gait,pos=monster.position,yaw=monster.rotation.y,trunk=monster.trunk,mood=net.role==='guest'?M.mood||'calm':monsterMood(),ripping=!!(M.victim||game.rip),mix=(a,b,k)=>a+(b-a)*(1-Math.exp(-dt*k));
+  const spot=(side,out,fwd,o=new V())=>o.set(pos.x+Math.cos(yaw)*side*out+Math.sin(yaw)*fwd,pos.y,pos.z-Math.sin(yaw)*side*out+Math.cos(yaw)*fwd);
+  const floor=p=>{const g=groundAt(p.x,p.z,pos.y+.9);p.y=g<pos.y-1.1?pos.y:g;return p;};
+  const real=new V(pos.x-G.at.x,0,pos.z-G.at.z);
+  if(real.length()>2||Math.abs(pos.y-G.at.y)>3){real.set(0,0,0);G.v.set(0,0,0);G.yaw=yaw;G.hands.forEach((h,i)=>{floor(spot(i?1:-1,.8,.4,h.at));h.down=true;h.step=0;});}
+  const was=G.v.length();G.at.copy(pos);G.v.lerp(real.divideScalar(dt),1-Math.exp(-dt*12));const speed=G.v.length(),run=THREE.MathUtils.smoothstep(speed,3,5);
+  G.turn=mix(G.turn,wrap(yaw-G.yaw)/dt,10);G.yaw=yaw;
+  // the body: low and leaning forward at a run, down before a leap, upright when it spots you
+  const wind=mood==='crouch',air=mood==='leap',rear=mood==='alert';
+  G.low=mix(G.low,ripping?0:wind?.5:air?.12:rear?-.04:.1+.2*run,wind||air?16:8);
+  G.pitch=mix(G.pitch,ripping?0:wind?.34:air?.42:rear?-.12:.05+.2*run+THREE.MathUtils.clamp((speed-was)/dt*.012,-.14,.14),9);
+  G.bank=mix(G.bank,ripping?0:THREE.MathUtils.clamp(-G.turn*speed*.018,-.22,.22),7);
+  // walking: one hand after the other. Running: bounding, both hands nearly together
+  const moving=speed>.35&&!ripping,share=lerp(.6,.42,run),reach=lerp(1.05,1.6,run),lag=lerp(.5,.3,run),T=reach/(share*Math.max(speed,.35));
+  if(moving)G.p=(G.p+dt/T)%1;
+  const beat=Math.sin((G.p-.08)*Math.PI*2);
+  G.rise=mix(G.rise,moving?run*(-.09*beat)+(1-run)*.03*Math.cos(G.p*Math.PI*4):.012*Math.sin(t*2.1),22);
+  trunk.position.set(moving?(1-run)*.05*Math.sin(G.p*Math.PI*2):0,G.rise-G.low,0);
+  trunk.rotation.set(G.pitch+(moving?run*.06*beat:0),moving?(1-run)*.07*Math.sin(G.p*Math.PI*2):0,G.bank+(moving?(1-run)*.045*Math.sin(G.p*Math.PI*2):0));
+  monster.head.rotation.x=mix(monster.head.rotation.x,ripping?.1:-G.pitch*.85+(rear?-.15:0)+.03*Math.sin(t*2.1),10);monster.head.rotation.z=mix(monster.head.rotation.z,-G.bank*.8,8);
+  if(ripping){monster.arms.forEach(a=>{a.fore.rotation.x=mix(a.fore.rotation.x,0,9);});G.hands.forEach((h,i)=>{h.down=false;h.step=0;h.from.copy(spot(i?1:-1,.7,.7));h.at.copy(h.from);});return;} // ripPose moves the arms now
+  monster.updateMatrixWorld(true);
+  const way=speed>.05?G.v.clone().divideScalar(speed):new V(Math.sin(yaw),0,Math.cos(yaw));
+  G.hands.forEach((h,i)=>{
+    const side=i?1:-1,arm=monster.arms[i],rest=spot(side,.78,.38),stomp=()=>{h.down=true;h.step=0;floor(h.at);if(!warming)footstep('heavy',h.at.clone(),false,moving?1:.35);};
+    if(air){ // claws out in front
+      h.down=false;h.from.lerp(spot(side,.42,1.35).setY(pos.y+1.05),1-Math.exp(-dt*20));h.at.copy(h.from);
+    }else if(moving){
+      const ph=(G.p+(i?lag:0))%1;
+      if(ph<share){if(!h.down){h.at.copy(rest).addScaledVector(way,reach*(.5-ph/share));stomp();}
+        else if(Math.hypot(h.at.x-rest.x,h.at.z-rest.z)>reach*.5+.55)h.at.copy(floor(rest.clone().addScaledVector(way,reach*(.5-ph/share))));} // left behind in a sharp turn
+      else{if(h.down){h.down=false;h.from.copy(h.at);}
+        const u=(ph-share)/(1-share),left=(1-u)*(1-share)*T,land=floor(rest.clone().addScaledVector(G.v,left).addScaledVector(way,reach*.5)),e=u*u*(3-2*u);
+        h.at.copy(h.from).lerp(land,e);h.at.y+=Math.sin(Math.PI*Math.min(1,u*1.05))*lerp(.26,.42,run);}
+    }else{ // standing: only shuffle a hand when it is in an awkward place
+      const o=G.hands[1-i];
+      if(h.step>0){h.step+=dt/.3;const land=floor(rest.clone());h.at.copy(h.from).lerp(land,Math.min(1,h.step));h.at.y+=Math.sin(Math.PI*Math.min(1,h.step))*.2;if(h.step>=1)stomp();}
+      else if(!h.down||o.step<=0&&Math.hypot(h.at.x-rest.x,h.at.z-rest.z)>.34){h.step=.001;h.down=false;h.from.copy(h.at);}
+    }
+    // bend shoulder and elbow so the hand is exactly there
+    const p=trunk.worldToLocal(h.at.clone().setY(h.at.y+.07)).sub(arm.position),L1=.8515,L2=.846,flatLen=Math.hypot(p.y,p.z),D=THREE.MathUtils.clamp(flatLen,.55,L1+L2-.012),psi=Math.atan2(p.z,-p.y);
+    const a=Math.acos((L1*L1+D*D-L2*L2)/(2*L1*D)),b=Math.acos((L2*L2+D*D-L1*L1)/(2*L2*D)),x=.165-(psi-a),z=THREE.MathUtils.clamp(Math.atan2(p.x-side*.43,Math.max(.5,flatLen)),-.7,.7),k=1-Math.exp(-dt*34);
+    arm.rotation.x+=wrap(x-arm.rotation.x)*k;arm.rotation.z+=(z-arm.rotation.z)*k;arm.fore.rotation.x+=(.575-(psi+b)-x-arm.fore.rotation.x)*k;
+  });
+}
 function updateMonster(dt,t){
   const head=headPos();
   M.grace-=dt;
@@ -2162,55 +2215,82 @@ function updateMonster(dt,t){
         const low=a.pos.clone().addScaledVector(fwd,-back);low.y-=.47+sep;
         endRip(a);
         const q=detach(a,'half');q.mesh.position.copy(low);q.v.copy(fwd).multiplyScalar(-.8);q.v.y=-.5;q.w.set(rnd(-2,2),0,rnd(-2,2));
-        dropVictim();M.grace=3;M.state='patrol';M.route=[];
+        dropVictim();M.grace=3.5;M.state='patrol';M.route=[];
       }
       return;
     }
   }
-  const prey=survivors().filter(a=>!a.grabbed).map(a=>a.head()).filter(p=>eyes.distanceTo(p)<20&&(eyes.distanceTo(p)<4.5||Math.abs(wrap(bearing(monster.position,p)-monster.rotation.y-monster.head.rotation.y))<1.65)&&sees(eyes,p)) // it can't see behind itself either
-    .sort((a,b)=>eyes.distanceTo(a)-eyes.distanceTo(b))[0];
-  // far away or in the corner of its eye, it needs a moment to spot someone
-  M.notice=prey&&M.grace<=0?M.notice+dt*(eyes.distanceTo(prey)<6?4:eyes.distanceTo(prey)<12?1.5:.8):Math.max(0,M.notice-dt*2);
-  const spots=prey&&(M.state==='chase'||M.notice>.4);
-  if(M.grace<=0&&spots){
-    if(M.state==='chase'&&dt>0&&flat(prey,M.goal)<1)M.drift.lerp(new V(prey.x-M.goal.x,0,prey.z-M.goal.z).divideScalar(dt),Math.min(1,dt*5));else M.drift.set(0,0,0);
-    M.state='chase';M.goal.copy(prey);M.wait=0;
-  }else if(M.state==='chase'){ // lost sight: go where they were heading, then poke around there before giving up
-    M.state='search';M.checks=2+Math.floor(Math.random()*3);M.wait=0;M.goal.addScaledVector(M.drift.clampLength(0,5),1.1);M.route=wayTo(nodeFor(M.goal));}
-  let tgt;
-  if(M.state==='chase'&&spots){
-    if(!hilly||canWalk(monster.position,prey,true)){tgt=prey;M.route=[];}
-    else{ // in plain view but up there, or across a gap: take the way round
-      if((M.think=(M.think||0)-dt)<=0){M.think=.6;const n=nodeFor(prey);M.route=Math.abs(nodes[n].lvl-M.y)<1&&flat(monster.position,prey)<flat(nodes[n],prey)+.5?[]:wayTo(n);} // as close as the waypoints go: straight at them, up against whatever they stand on
+  // who it can see: not behind itself, unless they are really close
+  const inView=survivors().filter(a=>{if(a.grabbed)return false;const p=a.head(),l=eyes.distanceTo(p);return l<22&&(l<4.5||Math.abs(wrap(bearing(monster.position,p)-monster.rotation.y-monster.head.rotation.y))<1.65)&&sees(eyes,p);}).map(a=>[eyes.distanceTo(a.head()),a]).sort((a,b)=>a[0]-b[0]);
+  // it stays on the one it is after, unless somebody else is much closer
+  let quarry=inView[0]?.[1];const own=inView.find(q=>q[1]===M.quarry);if(M.state==='chase'&&own&&own[0]<inView[0][0]*1.6+1)quarry=M.quarry;
+  M.notice=quarry&&M.grace<=0?M.notice+dt*(eyes.distanceTo(quarry.head())<6?4:eyes.distanceTo(quarry.head())<12?1.5:.8):Math.max(0,M.notice-dt*2); // far away or in the corner of its eye, it needs a moment to spot someone
+  let prey=null;
+  if(M.grace<=0&&quarry&&(M.state==='chase'||M.notice>.4)){
+    if(M.state!=='chase'){M.alert=.3;M.hot=0;M.pounce=Math.max(M.pounce,1.2);M.state='chase';M.quarry=null;} // a moment to rear up and turn to them, then it goes
+    if(M.quarry!==quarry){M.quarry=quarry;M.goal.copy(quarry.head());M.drift.set(0,0,0);}
+    prey=quarry.head();M.lost=0;
+  }else if(M.state==='chase'&&M.grace<=0&&M.quarry&&!M.quarry.dead&&!M.quarry.grabbed&&(M.lost+=dt*(M.drift.length()<1?2:1))<2.6&&flat(M.quarry.head(),monster.position)<20)prey=M.quarry.head(); // round the corner: it still hears them run. Standing still shakes it off sooner
+  if(prey){
+    if(dt>0&&flat(prey,M.goal)<1)M.drift.lerp(new V(prey.x-M.goal.x,0,prey.z-M.goal.z).divideScalar(dt).clampLength(0,8),Math.min(1,dt*6));
+    M.goal.copy(prey);M.wait=0;M.hot+=dt;
+  }else if(M.state==='chase'){ // lost them: go where they were heading, then poke around there before giving up
+    M.state='search';M.checks=3+Math.floor(Math.random()*3);M.wait=0;M.quarry=null;M.goal.addScaledVector(M.drift.clampLength(0,5),1.1);M.route=wayTo(nodeFor(M.goal));}
+  let tgt,straight=false;M.pounce-=dt;
+  if(prey){
+    const gap=flat(monster.position,prey);
+    if(canWalk(monster.position,prey,true)){ // run to where they will be, not to where they are
+      const ahead=prey.clone().addScaledVector(M.drift,Math.min(.65,gap/9));tgt=gap>1.6&&canWalk(monster.position,ahead,true)?ahead:prey;M.route=[];straight=true;M.press=0;}
+    else{ // round a corner, up there, or across a gap: take the way round
+      if((M.think=(M.think||0)-dt)<=0){M.think=.4;const n=nodeFor(prey);M.route=Math.abs(nodes[n].lvl-M.y)<1&&flat(monster.position,prey)<flat(nodes[n],prey)+.5&&!M.lost?[]:wayTo(n);} // as close as the waypoints go: straight at them, up against whatever they stand on
       if(M.route.length)M.press=0;else if((M.press=(M.press||0)+dt)>.8){ // can't reach from this side: come at them from another one
         M.press=0;const around=nodesNear(prey).filter(i=>Math.abs(nodes[i].lvl-M.y)<1&&flat(nodes[i],prey)<3.8&&openTo(i,prey));if(around.length){M.route=wayTo(around[Math.floor(Math.random()*around.length)]);M.think=1.8;}}
       tgt=nodes[M.route[0]]||prey;}
+    // close enough: crouch, then leap at them
+    if(!M.leap&&straight&&M.pounce<=0&&!M.lost&&gap>2&&gap<4.4&&Math.abs(prey.y-M.y-.8)<1.4&&Math.abs(wrap(bearing(monster.position,prey)-monster.rotation.y))<.5){M.leap=.24;M.leapGo=0;}
   }
   else{
     if(!M.route.length){
       // mostly go looking where somebody is, so hiding in one spot doesn't work forever
-      const left=survivors(),quarry=left[Math.floor(Math.random()*left.length)];
+      const left=survivors(),somebody=left[Math.floor(Math.random()*left.length)];
       const here=nearest(monster.position),round=M.state==='search'&&M.checks-->0?nodes.map((n,i)=>i).filter(i=>i!==here&&flat(nodes[i],M.goal)<10&&flat(nodes[i],monster.position)>2.5):[];
-      if(round.length){M.route=wayTo(round[Math.floor(Math.random()*round.length)]);M.wait=rnd(.5,1.2);}
+      if(round.length){M.route=wayTo(round[Math.floor(Math.random()*round.length)]);M.wait=rnd(.4,1);}
       else{if(M.state!=='patrol'){M.wait=rnd(.4,1);M.state='patrol';}
-      M.route=wayTo(quarry&&Math.random()<(hilly?.42:.3)?nodeFor(quarry.head()):haunt[Math.floor(Math.random()*haunt.length)]);}
+      M.route=wayTo(somebody&&Math.random()<.42?nodeFor(somebody.head()):haunt[Math.floor(Math.random()*haunt.length)]);}
     }
-    if(hilly&&(M.look=(M.look||0)-dt)<=0){M.look=.8;if(M.route.length&&!canWalk(monster.position,nodes[M.route[0]],true)){const end=M.route[M.route.length-1];M.route=wayTo(end);}} // slipped off an edge: find another way
+    if((M.look=(M.look||0)-dt)<=0){M.look=.8;if(M.route.length&&!canWalk(monster.position,nodes[M.route[0]],true)){const end=M.route[M.route.length-1];M.route=wayTo(end);}} // slipped off an edge: find another way
     tgt=nodes[M.route[0]]||nodes[nearest(monster.position)];
   }
-  const dir=new V(tgt.x-monster.position.x,0,tgt.z-monster.position.z),d=dir.length();
-  const speed={patrol:2.6,investigate:3.8,search:4,chase:5.3}[M.state];
-  M.wait-=dt;monster.head.rotation.y+=((M.wait>0?Math.sin(t*4.2)*1:M.state==='search'?Math.sin(t*2.4)*.55:0)-monster.head.rotation.y)*Math.min(1,dt*6); // stops and looks about // quick and light on its feet
-  if(M.wait>0&&M.state!=='chase'){}
-  else if(d<.2){M.route.shift();}
-  else{
-    dir.divideScalar(d);monster.position.addScaledVector(dir,Math.min(d,speed*dt));
-    const q=monster.position.clone();q.y=M.y+1;pushOut(q,.45);monster.position.x=q.x;monster.position.z=Math.min(q.z,3.4);
-    monster.rotation.y=Math.atan2(dir.x,dir.z);walk+=dt*speed*2.3;
+  // cut corners: skip every waypoint it can walk past
+  if((M.trim=(M.trim||0)-dt)<=0){M.trim=.15;let cut=0;while(M.route.length>1&&cut++<4&&flat(monster.position,nodes[M.route[1]])<9&&roomy(monster.position,nodes[M.route[1]],.5,true))M.route.shift();if(cut>1&&!straight&&M.route.length)tgt=nodes[M.route[0]];}
+  const dir=new V(tgt.x-monster.position.x,0,tgt.z-monster.position.z),d=dir.length();if(d>1e-6)dir.divideScalar(d);
+  let speed={patrol:2.6,investigate:3.8,search:4,chase:5+Math.min(.8,M.hot*.25)-(M.hot>14?.8:0)}[M.state],grip=M.state==='chase'?24:11,face=null; // a long chase wears it out a little
+  M.wait-=dt;M.alert-=dt;
+  if(M.wait>0&&M.state!=='chase')speed=0;
+  if(M.alert>0&&prey){speed=.4;face=bearing(monster.position,prey);}
+  if(!straight&&M.route.length>1&&d<1.3){const n=nodes[M.route[1]],m=nodes[M.route[0]],l=Math.hypot(n.x-m.x,n.z-m.z)||1,turn=(n.x-m.x)/l*dir.x+(n.z-m.z)/l*dir.z;speed*=.55+.45*Math.max(0,turn);} // slow down for a sharp corner
+  if(M.leap){ // the pounce: down, off, and a stumble if it missed
+    M.leapGo+=dt;const g=M.leapGo;
+    if(g<M.leap){speed=.8;if(prey){M.aim=dir.clone();face=Math.atan2(dir.x,dir.z);}}
+    else if(g<M.leap+.36){if(!M.sprung){M.sprung=true;M.v.copy(M.aim||dir).multiplyScalar(9.5);}dir.copy(M.aim||dir);speed=9.5;grip=60;}
+    else if(g<M.leap+.95){speed=1.8;grip=20;M.sprung=false;}
+    else{M.leap=0;M.sprung=false;M.pounce=4.5;}
   }
-  if(hilly)M.y=follow(M,M.y,monster.position.x,monster.position.z,dt);
-  monster.position.y=M.y+Math.abs(Math.cos(walk))*.1;
-  monster.arms.forEach((a,i)=>{a.rotation.x=Math.sin(walk+i*Math.PI)*(M.state==='chase'?.6:.45);a.rotation.z*=Math.max(0,1-dt*4);});
+  if(!straight&&!M.leap&&d<.35&&M.route.length)M.route.shift();
+  else if(d<.12)speed=0;
+  // it has weight: it speeds up, slows down and swings round corners
+  const want=dir.clone().multiplyScalar(speed),push=want.sub(M.v),most=grip*dt;if(push.length()>most)push.setLength(most);M.v.add(push);
+  const step=M.v.clone().multiplyScalar(dt);if(!M.sprung&&step.length()>d&&d>0)step.setLength(d);
+  {const nx=monster.position.x+step.x,nz=monster.position.z+step.z,drop=M.y-groundAt(nx,nz,M.y+.6);
+    if(drop>.55&&(tgt.lvl??floorOf(tgt))>M.y-.6&&!M.drop){step.copy(dir).multiplyScalar(Math.min(d,Math.min(speed,3)*dt));M.v.copy(dir).multiplyScalar(Math.min(speed,3));}} // don't swing over the edge of a bridge
+  const from=monster.position.clone(),q=from.clone().add(step);q.y=M.y+1;pushOut(q,.45);monster.position.x=q.x;monster.position.z=Math.min(q.z,3.4);
+  if(dt>0){const real=monster.position.clone().sub(from).divideScalar(dt);real.y=0;if(real.length()<M.v.length())M.v.lerp(real,.5);} // a wall stops it
+  const heading=face??(M.v.length()>.3?Math.atan2(M.v.x,M.v.z):monster.rotation.y),swing=wrap(heading-monster.rotation.y),quick=(M.state==='chase'?8:4.5)*dt;
+  monster.rotation.y+=THREE.MathUtils.clamp(swing*Math.min(1,dt*11),-quick,quick);
+  // its head goes first: to the prey, along the way, or looking about
+  const gaze=prey?bearing(monster.position,prey)-monster.rotation.y:M.wait>0?Math.sin(t*2.6)*1.1:M.state==='search'?Math.sin(t*2)*.7:M.state==='investigate'?bearing(monster.position,M.goal)-monster.rotation.y:Math.sin(t*.7)*.35+swing*.6;
+  monster.head.rotation.y+=(THREE.MathUtils.clamp(wrap(gaze),-1.15,1.15)-monster.head.rotation.y)*Math.min(1,dt*7);
+  M.y=follow(M,M.y,monster.position.x,monster.position.z,dt);monster.position.y=M.y;
   if(M.state!=='chase')M.press=0;
   if(M.grace<=0)for(const a of survivors()){const p=a.head(),off=Math.hypot(p.x-monster.position.x,p.z-monster.position.z);
     if(!a.grabbed&&p.y-M.y<(hilly?3.2:2.4)&&p.y-M.y>-.6&&(off<(hilly&&floorOf(p)-M.y>.35?1.7:1.1)||M.press>.4&&off<2.2&&free(new V(monster.position.x,M.y+.6,monster.position.z),p))){ // it can reach over a table, or stretch an arm into a narrow hiding place
@@ -2218,7 +2298,7 @@ function updateMonster(dt,t){
         const push=new V(p.x-monster.position.x,0,p.z-monster.position.z).setLength(4);push.y=2.5;
         hurt(a,push);M.grace=1.5;break;
       }
-      M.victim=a;M.holdTime=0;a.grabbed=jaws;jaws.pos.copy(a.head());jaws.pos.y-=.25;for(const h of a.hands)letGo(h);break;
+      M.victim=a;M.holdTime=0;M.v.set(0,0,0);M.leap=0;M.sprung=false;M.pounce=4;a.grabbed=jaws;jaws.pos.copy(a.head());jaws.pos.y-=.25;for(const h of a.hands)letGo(h);break;
     }
   }
 }
@@ -2446,7 +2526,7 @@ const pods=MONSTERS.map((m,i)=>{
   const toy=new THREE.Group(),half=[0,1,2].map(k=>{const c=botShape.children[k].clone();const q=new THREE.Group();q.add(c);toy.add(q);return q;}); // top, head, bottom
   toy.scale.setScalar(m.size*.78);toy.visible=false;g.add(toy);
   const stuffing=Array.from({length:6},()=>{const q=new THREE.Mesh(new THREE.BoxGeometry(1,1,1),stuffMat);q.visible=false;g.add(q);return q;});
-  const reach=new THREE.Mesh(reachGeo,reachMat),paw=protoHand[1].clone();paw.scale.setScalar(1.5);reach.visible=paw.visible=false;g.add(reach,paw);
+  const reach=new THREE.Mesh(reachGeo,reachMat),paw=protoHand[1].clone();paw.scale.setScalar(1.05);reach.visible=paw.visible=false;g.add(reach,paw);
   const spin=o=>o.traverse(q=>{if(q.isMesh&&q.material===skin)q.material=tinted(skin,[150,14,24]);});spin(paw);
   let undead=null;if(i===2){undead=zombieModel();undead.scale.setScalar(m.size*.78);undead.visible=false;g.add(undead);}
   return{i,z,g,toy,half,stuffing,reach,paw,undead,inside,touch,sign:display(1.5,.42,512,4.95,3.75,z,-Math.PI/2)};
@@ -3259,7 +3339,7 @@ function drawShop(){
 const dummy=new THREE.Group();dummy.position.set((SHOP[0]+SHOP[1])/2-.1,.15,SHOP_Z);dummy.scale.setScalar(1.3);shop.add(dummy);
 {const b=botShape.clone();b.position.y=-.3;dummy.add(b);dummy.upper=b.children[0];dummy.head=b.children[1];
   [-1,1].forEach((k,i)=>{const P=[[k*.17,.48,.08],[k*.36,.3,.1],[k*.4,.1,.26]].map(q=>new V(...q));protoArm.forEach((a,j)=>{const c=a.clone();c.visible=true;dummy.add(c);span(c,P[j],P[j+1]);});
-    const m=new THREE.Mesh(mitt(protoHand[i]),skin);m.userData.paw=true;m.position.set(k*.4,.09,.29);m.rotation.y=Math.PI-k*.2;m.scale.setScalar(1.3);dummy.add(m);});}
+    const m=new THREE.Mesh(mitt(protoHand[i]),skin);m.userData.paw=true;m.position.set(k*.4,.09,.29);m.rotation.y=Math.PI-k*.2;m.scale.setScalar(PAW);dummy.add(m);});}
 // a ring of light round whatever you are trying on
 const pickRing=new THREE.Mesh(new THREE.RingGeometry(.25,.33,28),new THREE.MeshBasicMaterial({color:0xff5fb0,transparent:true,opacity:.85,fog:false,depthWrite:false}));pickRing.rotation.x=-Math.PI/2;pickRing.visible=false;shop.add(pickRing);
 let trying=null; // what you have picked up to look at. Nobody else sees it, and it goes back when you leave
@@ -3401,7 +3481,7 @@ function makeRagdoll(gone,wear={}){
   const arms=[-1,1].map((sd,i)=>{if(gone['arm'+i])return null;const a=new THREE.Group();g.add(a);
     const pts=[new V(0,0,0),new V(sd*.02,-.3,0),new V(0,-.6,0)];
     protoArm.forEach((pr,k)=>{const c=pr.clone();c.visible=true;span(c,pts[k],pts[k+1]);a.add(c);});
-    const m=protoHand[i].clone();m.visible=true;m.position.copy(pts[2]);m.rotation.x=Math.PI/2;m.scale.setScalar(1.3);a.add(m);return a;});
+    const m=protoHand[i].clone();m.visible=true;m.position.copy(pts[2]);m.rotation.x=Math.PI/2;m.scale.setScalar(PAW);a.add(m);return a;});
   g.userData={torso,head,arms};scene.add(g);return g;
 }
 function poseRagdoll(q){
@@ -3442,7 +3522,7 @@ function makePiece(part,gone,side,wear={}){
   const arm=(sd,x,y)=>{const a=new THREE.Group();a.position.set(x,y,0);g.add(a);
     const pts=[new V(0,0,0),new V(sd*.08,-.28,.03),new V(sd*.1,-.56,.1)];
     protoArm.forEach((pr,i)=>{const c=pr.clone();c.visible=true;span(c,pts[i],pts[i+1]);a.add(c);});
-    const m=protoHand[sd<0?0:1].clone();m.visible=true;m.position.copy(pts[2]);m.scale.setScalar(1.3);a.add(m);return a;};
+    const m=protoHand[sd<0?0:1].clone();m.visible=true;m.position.copy(pts[2]);m.scale.setScalar(PAW);a.add(m);return a;};
   if(part==='head')putOn({},add(botShape.children[1],0),null,wear);
   else if(part==='lower')add(botShape.children[2],-.55);
   else arm(side,0,.28);
@@ -3805,7 +3885,7 @@ function enterLobby(){
   me.ghost=false;
   me.boost=me.size=me.light=1;me.drop=0;me.needle=false;me.carried=null;me.vel.set(0,0,0);rig.scale.setScalar(1);caughtTime=0;
   wearHands(me,false);
-  for(const h of hands){h.mesh.scale.setScalar(1.3);h.held=h.rs=h.reach=h.rip=null;h.stretch.visible=false;}
+  for(const h of hands){h.mesh.scale.setScalar(PAW);h.held=h.rs=h.reach=h.rip=null;h.stretch.visible=false;}
   movePlayer(rnd(-1.2,1.2),16+rnd(-1,1));face(Math.PI);
 }
 function regroup(){everyone.length=0;everyone.push(me,...remotes(),...bots);}
@@ -3912,7 +3992,7 @@ function applyRound(beast){
   const kind=mine?kindOfBeast(me):-1,k=BEASTS[kind];
   me.boost=k?.boost??1;me.light=k?.light??1;me.size=k?.size??1;me.drop=k?.drop??0;rig.scale.setScalar(me.size);
   wearHands(me,!!k?.claws);
-  me.needle=false;for(const h of hands){h.mesh.scale.setScalar(k?.hand??1.3);h.held=null;h.rs=null;h.reach=null;h.rip=null;h.jab=0;}
+  me.needle=false;for(const h of hands){h.mesh.scale.setScalar(k?.hand??PAW);h.held=null;h.rs=null;h.reach=null;h.rip=null;h.jab=0;}
   if(mine)movePlayer(LAIR[0],LAIR[1]);else movePlayer(rnd(-4,4),0);
   face(mine?Math.PI:0);
   monster.visible=aBot;dropVictim();
@@ -4131,7 +4211,7 @@ function drawPeers(){
       for(const h of a.hands){h.mesh.visible=h.arm[0].visible=h.arm[1].visible=!a.dead;h.mesh.position.copy(h.pos);}
       updateArms(a,a.yaw+Math.PI);
     }
-    for(const h of a.hands){h.mesh.scale.setScalar(k?.hand??1.3);poseFingers(h,h.netBend||(h.squeeze?FIST:OPEN),.35);drawStretch(h,h.pos,kind===1&&!a.dead?h.reach:null);}
+    for(const h of a.hands){h.mesh.scale.setScalar(k?.hand??PAW);poseFingers(h,h.netBend||(h.squeeze?FIST:OPEN),.35);drawStretch(h,h.pos,kind===1&&!a.dead?h.reach:null);}
   }
 }
 // what you are missing
@@ -4159,7 +4239,7 @@ function snapshot(){
   return{t:'world',round:game.round,beast:game.beast?.pid,time:+game.time.toFixed(1),over:+game.over.toFixed(1),result:game.result,wait:+game.wait.toFixed(1),map:game.map,cands:game.cands,votes:game.votes,
     players:players().map(a=>{const kick=a.peer?.kick;if(kick)a.peer.kick=null;return{...state(a),pose:a===me?myPose():{l:a.level||1,k:a.kind||0,g:a.needle?1:0,o:a.ghost?1:0,r:a.hands.map(h=>h.reach?arr(h.reach):0),n:a.look?.name,c:a.look?.c,w:a.wearCode||'',p:arr(a.pos),y:a.yaw,q:quat(a.q),m:a.talk,h:a.hands.map(h=>({b:h.netBend,p:arr(h.pos),q:quat(h.mesh.quaternion),s:h.squeeze,v:[0,0,0],side:h.side}))},kick:kick?arr(kick):0};}),
     bots:bots.map(b=>({...state(b),p:arr(b.pos),y:+b.yaw.toFixed(2),h:b.hands.map(h=>arr(h.pos)),look:+b.headMesh.rotation.y.toFixed(2)})),
-    monster:[...arr(monster.position),+monster.rotation.y.toFixed(2),+monster.arms[0].rotation.x.toFixed(2)],rip:M.victim?[M.victim.pid,+M.holdTime.toFixed(2)]:0,
+    monster:[...arr(monster.position),+monster.rotation.y.toFixed(2),+monster.head.rotation.y.toFixed(2),MOODS.indexOf(monsterMood())],rip:M.victim?[M.victim.pid,+M.holdTime.toFixed(2)]:0,
     pieces:pieces.map(q=>[q.n,q.part,q.from,q.side,goneBits(q.gone),...q.pts?[q.pts.map(arr),0]:[arr(q.mesh.position),quat(q.mesh.quaternion)]]),
     zombies:zombies.map(z=>[z.id,+z.pos.x.toFixed(2),+z.pos.z.toFixed(2),+z.yaw.toFixed(2),+z.up.toFixed(2),+z.step.toFixed(2),+z.hit.toFixed(2),z.arm,+z.pos.y.toFixed(2)])};
 }
@@ -4180,7 +4260,7 @@ function readWorld(d){
     else{const a=peers.get(n.id).actor;apply(a,n);const from=a.pos.clone();readPose(a,n.pose);a.net=a.pos.clone();if(from.distanceTo(a.pos)<3)a.pos.copy(from);}
   }
   d.bots.forEach((n,i)=>{const b=bots[i];apply(b,n);b.net={p:new V().fromArray(n.p),h:n.h.map(x=>new V().fromArray(x))};b.yaw=n.y;b.headMesh.rotation.y=n.look;});
-  monster.position.fromArray(d.monster);monster.rotation.y=d.monster[3];monster.arms.forEach((a,i)=>a.rotation.x=i?-d.monster[4]:d.monster[4]);
+  M.net=d.monster;
   pieces=pieces.filter(q=>{if(d.pieces.some(n=>n[0]===q.n))return true;scene.remove(q.mesh);q.lines?.forEach(m=>scene.remove(m));return false;}); // bodies that got up again
   readZombies(d.zombies||[]);
   for(const[n,part,from,side,gone,pos,q]of d.pieces){
@@ -4541,10 +4621,10 @@ function frame(){
     if(!me.ghost)updatePanels(dt);moveMouth(dt);
   }else{camera.position.y=1.5;camera.rotation.y=Math.PI+Math.sin(t*.2)*.6;}
   // the player who made the code runs the bots and rounds
-  if(guest&&net.live){guestFrame(dt);guestRip(dt);}
+  if(guest&&net.live){guestFrame(dt);followMonster(dt);guestRip(dt);animateBeast(dt,t);}
   else if(!guest&&(vr||pc||peers.size)){
     botThought=false;bots.forEach(b=>updateBot(b,dt));
-    if(bots.includes(game.beast))updateMonster(dt,t);
+    if(bots.includes(game.beast)){updateMonster(dt,t);animateBeast(dt,t);}
     updateGame(dt);
   }
   drawPeers();updatePing(dt);hearSteps(dt);playPods(t,dt);travel();updateShop(dt);hangMirror();spinWorn(dt);drawMe();drawNeedles(dt);drawZombies(dt);drawHurt();dress();updateComputer();updateLights(dt,t);
@@ -4563,7 +4643,7 @@ renderer.setAnimationLoop(()=>{
 });
 
 // GitHub Pages and the headset's browser both keep old copies: look for a newer one on every visit
-const VERSION='2026-12-30 d';
+const VERSION='2026-12-30 e';
 document.getElementById('ver').textContent='Version '+VERSION;
 if(location.protocol==='https:')fetch(location.href,{cache:'no-cache'}).then(r=>r.ok?r.text():'').then(t=>{
   const v=t.match(/const VERSION='([^']+)'/)?.[1];
