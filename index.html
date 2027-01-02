@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>Hop VR</title>
-<script type="text/javascript" nonce="3f959d9e26824b40a102f3521d3" src="//local.adguard.org?ts=1798785023017&amp;type=content-script&amp;dmn=chatgpt.com&amp;url=https%3A%2F%2Fchatgpt.com%2Fbackend-api%2Festuary%2Fcontent%3Fid%3Dfile_00000000d1c891f9a9a1ca1629210714%26fn%3DHop_VR_loading_fixed_red_veins_audio.html%26cd%3Dattachment%26ts%3D499664%26p%3Dfs%26cid%3D1%26sig%3D363b9e762766e22efe604939ce3027c48fc64b4b35746e5dcda983c9863e329a%26v%3D0&amp;app=com.brave.browser&amp;css=2&amp;js=1&amp;rel=1&amp;rji=1&amp;sbe=1&amp;stealth=1&amp;st-dnt"></script><script type="text/javascript" nonce="3f959d9e26824b40a102f3521d3" src="//local.adguard.org?ts=1798785023017&amp;name=AdGuard%20Extra&amp;type=user-script"></script><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&display=swap">
+<script type="text/javascript" nonce="3f959d9e26824b40a102f3521d3" src="//local.adguard.org?ts=1798852772838&amp;type=content-script&amp;dmn=chatgpt.com&amp;url=https%3A%2F%2Fchatgpt.com%2Fbackend-api%2Festuary%2Fcontent%3Fid%3Dfile_00000000800491f9a01a2c009651e372%26fn%3DHop_VR_updated_red_veins_audio_factory_fluff.html%26cd%3Dattachment%26ts%3D499682%26p%3Dfs%26cid%3D1%26sig%3D1e8be492b61457d60583521b338f254c7b23ad614c6c306a0e474ac9b7e536ce%26v%3D0&amp;app=com.brave.browser&amp;css=2&amp;js=1&amp;rel=1&amp;rji=1&amp;sbe=1&amp;stealth=1&amp;st-dnt"></script><script type="text/javascript" nonce="3f959d9e26824b40a102f3521d3" src="//local.adguard.org?ts=1798852772838&amp;name=AdGuard%20Extra&amp;type=user-script"></script><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;700&display=swap">
 <style>
 body,button,input,#touch{font-family:'Pixelify Sans',monospace!important;text-transform:uppercase}
 body{margin:0;background:#000;color:#eee;font:16px sans-serif;overflow:hidden}
@@ -206,7 +206,8 @@ tile('cloth',()=>{grain('#ececec',.05,1);for(let y=0;y<S;y+=4)for(let x=(y>>2)%2
 tile('leaf',()=>{grain('#2c6a30',.18);for(let i=0;i<90;i++)wrap2(some(['#3f8a3c','#56a349','#2a6630','#6db55a']),rn(0,S)|0,rn(0,S)|0,rn(2,6)|0,rn(2,4)|0);spots('#173c1b',40);});
 tile('soil',()=>{grain('#4a3222',.2);spots('#6e5138',26);});
 tile('lamp',()=>{f('#fffdf2',0,0,S,S);for(let i=0;i<S;i+=16){f('#d9d8cc',i,0,1,S);f('#d9d8cc',0,i,S,1);}});
-tile('stuff',()=>{grain('#5a1020',.05);blot('rgba(181,18,43,.55)',12,7);blot('rgba(255,80,100,.45)',16,6);spots('rgba(90,0,20,.5)',20,1,3);});
+tile('stuff',()=>{grain('#efeadb',.05);blot('rgba(160,150,130,.16)',12,7);blot('rgba(255,255,255,.5)',16,6);spots('rgba(140,130,110,.25)',20,1,3);});
+tile('factoryFluff',()=>{grain('#eee9df',.055);blot('rgba(190,180,160,.14)',10,6);blot('rgba(255,255,255,.48)',14,5);spots('rgba(150,140,125,.16)',16,1,3);}); // Toy Factory hopper only: keep the poured stuffing pale and fluffy.
 // ---- the mall
 const diamond=(c,x,y,r)=>{for(let j=-r;j<=r;j++)wrap2(c,x-(r-Math.abs(j)),y+j,2*(r-Math.abs(j))+1,1);};
 tile('mallA',()=>{grain('#c9bda6',.04);spots('#b4a78e',60);spots('#ddd3bf',40);for(const k of[0,32]){f('#978b75',0,k,S,1);f('#978b75',k,0,1,S);}diamond('#3f8583',0,0,7);diamond('#5aa19d',0,0,4);diamond('#a4566e',32,32,5);});
@@ -917,7 +918,7 @@ const FACTORY={
     // gears that never stopped turning
     {const w=.5,G1=[[9.4,10.6,1.7,0xb8903a],[10.62,11.4,1.35,0x8a949c],[11.75,10.3,1.9,0xa8503a],[18.6,10.8,1.9,0xb8903a],[19.85,10.05,1.5,0x8a949c],[20.86,11.2,1.6,0x4a8a7a]];let sp=w;G1.forEach(([c,y,r,t],i)=>{if(i===3)sp=-w;else if(i)sp=-sp*G1[i-1][2]/r;const s=sp;moving(X(c),y,Zr(6)+.42,'z',s,()=>F.gear(pen(X(c),y,Zr(6)+.42),r,t,.3,Math.round(r*9)));pen(X(c),y,Zr(6)+.3).box(0,-.1,.05,.2,.2,.4,'steel',{tint:0x3a4046});});}
     // ---- the hopper: stuffing pours into the pit all night
-    {const P=pc(16.3,13);P.look(0,6,3);P.turned(0,2.6,0,[[.62,0],[.62,.9],[2.5,3.6],[2.5,5],[2.62,5.02],[2.62,5.2],[2.35,5.2],[2.35,4.7]],'panel',{tint:0x5a9ad8,n:14,m:1.5});P.turned(0,7.3,0,[[2.36,0],[1.4,.5],[.001,.7]],'stuff',{n:14,m:1.4});P.turned(0,-4.2,0,[[.75,0],[.42,1.6],[.36,6.9]],'stuff',{n:10,flow:-40,m:1.2,glow:.12});for(const a of[0,Q,Math.PI,-Q]){const q=pen(P.x,0,P.z,a+TAU/8);q.look(0,5,3);q.box(0,8.4,2.55,.12,4.6,.12,'steel',{tint:0x6a747c});}P.sign(0,5.75,2.56,2.6,.7,'FLUFF',{bg:'#2a5a8a',fg:'#ffffff',glow:.4});pen(P.x,5.75,P.z,Math.PI).look(0,0,3).sign(0,0,2.56,2.6,.7,'FLUFF',{bg:'#2a5a8a',fg:'#ffffff',glow:.4});light(P.x,-1.2,P.z+2.6,0xfff4e8,.4,9);light(P.x,-1.2,P.z-2.6,0xfff4e8,.4,9);
+    {const P=pc(16.3,13);P.look(0,6,3);P.turned(0,2.6,0,[[.62,0],[.62,.9],[2.5,3.6],[2.5,5],[2.62,5.02],[2.62,5.2],[2.35,5.2],[2.35,4.7]],'panel',{tint:0x5a9ad8,n:14,m:1.5});P.turned(0,7.3,0,[[2.36,0],[1.4,.5],[.001,.7]],'factoryFluff',{n:14,m:1.4});P.turned(0,-4.2,0,[[.75,0],[.42,1.6],[.36,6.9]],'factoryFluff',{n:10,flow:-40,m:1.2,glow:.12});for(const a of[0,Q,Math.PI,-Q]){const q=pen(P.x,0,P.z,a+TAU/8);q.look(0,5,3);q.box(0,8.4,2.55,.12,4.6,.12,'steel',{tint:0x6a747c});}P.sign(0,5.75,2.56,2.6,.7,'FLUFF',{bg:'#2a5a8a',fg:'#ffffff',glow:.4});pen(P.x,5.75,P.z,Math.PI).look(0,0,3).sign(0,0,2.56,2.6,.7,'FLUFF',{bg:'#2a5a8a',fg:'#ffffff',glow:.4});light(P.x,-1.2,P.z+2.6,0xfff4e8,.4,9);light(P.x,-1.2,P.z-2.6,0xfff4e8,.4,9);
       F.heap(pc(16.3,13,LO),2.9,1.5);for(const[c,r,q,h]of[[13,11.2,1.9,1],[14.3,12.3,1.5,.8],[12.9,13.8,2,1.1],[15.8,14.1,1.5,.9],[17.2,15,2,1.1],[14.6,10.7,1.3,.7],[17.3,11.6,1.4,.9],[16.4,15.5,1.2,.6]])F.heap(pc(c,r,LO),q,h);for(let i=0;i<13;i++)F.plush(pen(X(rn(12.4,17.6)),LO+rn(0,.5),Zr(rn(11.3,14.8)),rn(0,6)),some(FUR),rn(.45,.75),rn()<.5);}
     for(const[c,r,a]of[[12.08,12,Q],[17.92,14.5,-Q],[14.2,15.92,Math.PI],[16,10.08,0]])F.sconce(pc(c,r,-1.6,a),0xffd8a0,.5,8);
     // ---- the cellars: boilers, the store and the scrap room
@@ -3679,7 +3680,7 @@ const reflect=mirror.onBeforeRender,FLIP=new THREE.Quaternion().setFromAxisAngle
 const drawReflection=(draw,...args)=>{
   const hurtOn=hurtView.visible;
   hurtView.visible=false; // the tint is for your eyes, not the reflection
-  const head=headPos(),f=camera.getWorldDirection(new V()),beast=game.beast===me,kind=kindOfBeast(me),m=beast?[myBeast,myCloak,myPlague][kind]:myBody;
+  const head=headPos(),f=camera.getWorldDirection(new V()),beast=isBeast(me),kind=kindOfBeast(me),m=beast?[myBeast,myCloak,myPlague][kind]:myBody;
   myBeast.scale.setScalar(.95);
   lean(m,camera.getWorldQuaternion(new THREE.Quaternion()));m.position.set(0,-(beast?BEASTS[kind].head:1.02),0).applyQuaternion(m.quaternion).add(head);
   // head = where the camera looks, relative to the body (models face +z, cameras -z)
@@ -4014,10 +4015,10 @@ const zombiePool=[],PUNCH_TIME=.55;
 function zombieBody(){const m=zombiePool.find(m=>!m.used)||(()=>{const m=zombieModel();m.visible=false;scene.add(m);zombiePool.push(m);return m;})();m.used=true;return m;}
 for(let i=0;i<(POTATO?3:4);i++)zombieBody();zombiePool.forEach(m=>m.used=false); // made while loading, so nobody waits when one rises
 // a bot caught in Infection gets up as the monster, smaller. Drawn with the crowd, so twenty of them cost little
-const turnedPool=[],TURNED_SIZE=.72,TURNED_CELL=.09,TURNED_TONE=new THREE.Color(DARK);
+const turnedPool=[],TURNED_SIZE=1,TURNED_CELL=.09,TURNED_TONE=new THREE.Color(DARK);
 function turnedBody(){const m=turnedPool.find(m=>!m.used)||(()=>{const m=monsterModel();m.scale.setScalar(TURNED_SIZE);m.head.rotation.order='YXZ';m.visible=false;m.traverse(o=>o.layers.set(HIDDEN));scene.add(m);turnedPool.push(m);return m;})();m.used=true;return m;}
 turnedBody().used=false; // made while loading
-function newZombie(id,x,y,z,yaw,beast){const q={id,pos:new V(x,y,z),yaw,up:0,step:0,hit:0,arm:0,wait:.6,think:rnd(0,.5),route:[],beast:!!beast,mesh:beast?turnedBody():zombieBody()};if(beast)q.mesh.scale.setScalar(game.mode===2?1:TURNED_SIZE);zombies.push(q);return q;}
+function newZombie(id,x,y,z,yaw,beast){const q={id,pos:new V(x,y,z),yaw,up:0,step:0,hit:0,arm:0,wait:.6,think:rnd(0,.5),route:[],beast:!!beast,mesh:beast?turnedBody():zombieBody()};if(beast)q.mesh.scale.setScalar(TURNED_SIZE);zombies.push(q);return q;}
 function dropZombie(q){q.mesh.used=q.mesh.visible=false;landing.delete(q.mesh.arms[0]);landing.delete(q.mesh.arms[1]);}
 function updateZombies(dt){
   for(const q of pieces)if(q.rise!==undefined&&(q.rise-=dt)<=0){
@@ -4440,8 +4441,8 @@ let glowing=[];
 const xrayPeople=xray.clone();xrayPeople.color.set(0x3fd0ff); // ghosts see the bunnies in blue and the monster in red
 const bodyParts=a=>[a.upper,a.headMesh,a.lower,...a.hands.map(h=>h.mesh),...a.hands.flatMap(h=>h.arm.map(g=>g.children[0]))];
 const beastParts=()=>{ // whatever the monster is made of right now
-  const b=game.beast;if(!b||b===me)return[];
-  const out=[],roots=bots.includes(b)?[monster]:[[b.beast,b.cloak,b.plague][kindOfBeast(b)],...b.hands.flatMap(h=>[h.mesh,...h.arm])];
+  const out=[],roots=zombies.filter(q=>q.beast).map(q=>q.mesh); // turned bots
+  for(const b of everyone)if(b!==me&&isBeast(b)&&!b.dead)roots.push(...bots.includes(b)?[monster]:[[b.beast,b.cloak,b.plague][kindOfBeast(b)],...b.hands.flatMap(h=>[h.mesh,...h.arm])]);
   for(const o of roots)o.traverse(m=>{if(m.isMesh&&m.name!=='glow'&&!m.material.transparent&&!m.material.map)out.push(m);});return out;
 };
 function glow(parts,on,mat=xray){
@@ -5304,7 +5305,7 @@ renderer.setAnimationLoop(()=>{
 });
 
 // GitHub Pages and the headset's browser both keep old copies: look for a newer one on every visit
-const VERSION='2027-01-01 f';
+const VERSION='2027-01-01 g';
 document.getElementById('ver').textContent='Version '+VERSION;
 if(location.protocol==='https:')fetch(location.href,{cache:'no-cache'}).then(r=>r.ok?r.text():'').then(t=>{
   const v=t.match(/const VERSION='([^']+)'/)?.[1];
